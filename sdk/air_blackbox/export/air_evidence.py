@@ -282,6 +282,7 @@ def export_air_evidence(runs_dir: str, *, tenant: str = DEFAULT_TENANT,
     party can check without being handed the operator's key.
     """
     from air_blackbox.export.evidence_bundle import generate_evidence_bundle_v1
+    from air_blackbox.keys import read_rotations
     from air_blackbox.replay.engine import ReplayEngine
 
     engine = ReplayEngine(runs_dir=runs_dir)
@@ -340,6 +341,7 @@ def export_air_evidence(runs_dir: str, *, tenant: str = DEFAULT_TENANT,
                          if os.path.isdir(attachments_dir) else None),
         anchor_manifest=anchor_manifest,
         output_dir=output_dir,
+        key_rotations=read_rotations(runs_dir),
     )
 
     notes = []

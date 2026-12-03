@@ -930,6 +930,7 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
     from dataclasses import asdict
 
     from air_blackbox.export.evidence_bundle import generate_evidence_bundle_v1
+    from air_blackbox.keys import read_rotations
     runs = _tenant_runs_dir(tenant)
     engine = ReplayEngine(runs_dir=runs)
     total = engine.load()
@@ -964,7 +965,8 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
         system=system,
         attachments_dir=attachments_dir,
         anchor_manifest=anchor_manifest,
-        output_dir=runs)
+        output_dir=runs,
+        key_rotations=read_rotations(runs))
 
     if not verification.intact:
         return (f"WARNING - BROKEN CHAIN EXPORTED: {path}. The chain fails "

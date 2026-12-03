@@ -1,6 +1,6 @@
 # AIR Blackbox: Cryptographic Agility and Post-Quantum Posture
 
-Status: living document. Last updated 2026-08-01.
+Status: living document. Last updated 2026-12-03.
 
 AIR Blackbox is a trust product: its guarantees rest entirely on cryptography.
 This document states, honestly, which primitives we use, what each one is
@@ -31,8 +31,14 @@ more than one independent root of trust.
 The recent "AI broke AES" style results target **reduced-round variants** of
 ciphers, an established academic activity that does not threaten the full-round
 primitives in production. Full AES-256, SHA-256, and HMAC-SHA256 are not
-affected by that class of result. We track the field, but it does not change our
-current posture.
+affected by that class of result.
+
+Update, 2026-12-03: on 2026-12-02 NSA, CISA and ONCD, backed by major
+technology companies, called for moving to post-quantum algorithms, citing
+AI-assisted cryptanalysis. They described no immediate, widespread threat and
+did not name the affected algorithms publicly. Elliptic-curve signatures are
+our exposure, so the hosted server now ships with ML-DSA-65 and existing
+Ed25519 tenants can be moved with `air-blackbox keys rotate` (below).
 
 ### Quantum computers
 This is the real long-horizon exposure, and it is uneven across our primitives:
@@ -79,6 +85,15 @@ detect tampering. That layering is the actual defense.
   to ML-DSA would change their published public key, so migration is a
   deliberate operator action, not an upgrade side effect. Installations
   without the `pqc` extra still default to Ed25519.
+- **`air-blackbox keys rotate` is that action.** It makes an ML-DSA-65 key,
+  archives the Ed25519 one, and logs a handover statement signed by both keys
+  (`key-rotations.jsonl`). Evidence bundles carry the handovers, so records
+  signed before the rotation keep verifying, and a fingerprint pinned with
+  `--expect-key` before the rotation is carried to the new key. The limit: a
+  handover is only as strong as the retired key when it is checked. Once
+  Ed25519 can be broken, a forged handover from it becomes possible, so after
+  a rotation verifiers should pin the new ML-DSA-65 fingerprint, which
+  `air-evidence verify` prints.
 - **The HMAC fallback uses a well-known default key** (`air-blackbox-default`)
   when no signing key is configured. Any real deployment must set
   `TRUST_SIGNING_KEY`. This fallback is not third-party verifiable and should be
@@ -100,6 +115,10 @@ detect tampering. That layering is the actual defense.
 1. ~~Fix ML-DSA-65 key persistence (#63) and put the path under CI, then make
    ML-DSA-65 the default signature for hosted and high-assurance deployments.~~
    **Done.** ML-DSA-65 is the default wherever the `pqc` extra is installed.
+   Correction: the hosted server image (`deploy/mcp/Dockerfile`) did not
+   install the extra until 2026-12-03, so hosted tenants stayed on Ed25519
+   until then. It does now, and `air-blackbox keys rotate --tree` moves the
+   existing tenants.
 2. ~~Ship M2 public transparency-log anchoring, removing sole dependence on
    operator-held keys.~~ **Done** (opt-in; see above). Next: Merkle
    inclusion-proof verification, and anchoring on by default for hosted

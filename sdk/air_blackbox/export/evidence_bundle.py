@@ -32,6 +32,10 @@ V1_REQUIRED_FILES = (
     "verification/public_key.pem",
 )
 
+#: Optional member: signed key handovers (air-blackbox keys rotate), present
+#: when records signed by a retired key ride in a bundle signed by its successor.
+ROTATIONS_MEMBER = "verification/key-rotations.jsonl"
+
 #: A bundle must carry at least one regulator mapping. The member NAME is not
 #: pinned: bundles generated before Colorado repealed SB 24-205 contain
 #: mapping/sb24-205.json, current ones mapping/sb26-189.json, and both must
@@ -216,6 +220,7 @@ def generate_evidence_bundle_v1(
     attachments_dir: Optional[str] = None,
     anchor_manifest: Optional[Dict[str, Any]] = None,
     output_dir: str = ".",
+    key_rotations: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Generate a v1 .air-evidence bundle and return (path, manifest).
 
@@ -234,6 +239,11 @@ def generate_evidence_bundle_v1(
                          attachments/.
         anchor_manifest: external timestamp anchor manifest, if anchoring ran.
         output_dir: where to write the bundle.
+        key_rotations: the runs directory's signed key handovers
+                       (air_blackbox.keys.read_rotations). Records signed
+                       before a rotation carry the retired key; the handovers
+                       let a verifier accept them. Shipped only when they end
+                       at the key signing this bundle.
     """
     now = datetime.now(timezone.utc)
     created_at = now.isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -330,6 +340,18 @@ def generate_evidence_bundle_v1(
     for name, blob in attachments.items():
         files[name] = hashlib.sha256(blob).hexdigest()
 
+    # --- verification/key-rotations.jsonl: the trail from each retired key
+    # to this bundle's key. Handovers that end at some other key would not
+    # explain this bundle's receipts, so they stay out.
+    rotations_jsonl = ""
+    if (key_rotations and signer.public_key_hex
+            and (key_rotations[-1].get("statement") or {}).get("to", {}).get(
+                "public_key", "").lower() == signer.public_key_hex.lower()):
+        rotations_jsonl = "".join(json.dumps(r, sort_keys=True) + "\n"
+                                  for r in key_rotations)
+        files[ROTATIONS_MEMBER] = hashlib.sha256(
+            rotations_jsonl.encode()).hexdigest()
+
     system = dict(system or {})
     manifest: Dict[str, Any] = {
         "bundle_version": "1.0",
@@ -393,6 +415,8 @@ def generate_evidence_bundle_v1(
         zf.writestr("verification/receipts.json", receipts_doc)
         zf.writestr("verification/public_key.pem", public_key_pem)
         zf.writestr("mapping/sb26-189.json", mapping_doc)
+        if rotations_jsonl:
+            zf.writestr(ROTATIONS_MEMBER, rotations_jsonl)
         for name, blob in attachments.items():
             zf.writestr(name, blob)
 

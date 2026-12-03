@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `air-blackbox keys status | rotate | verify-rotation`. `rotate` moves a runs
+  directory (or, with `--tree`, every tenant under it) from its Ed25519 key to
+  a new ML-DSA-65 key. The old key is archived, not deleted, and a handover
+  statement signed by both keys goes to `key-rotations.jsonl`.
+  `verify-rotation --from-key` checks the handovers from a fingerprint you
+  pinned and prints the one to pin next.
+- Evidence bundles carry the handovers as `verification/key-rotations.jsonl`
+  (covered by the manifest signature). `air-evidence verify` follows them, so
+  a tenant's records from before a rotation keep verifying, and
+  `--expect-key` with the old fingerprint is carried forward to the new key.
+
+### Fixed
+- The hosted server image installs the `pqc` extra. Without it, hosted tenants
+  kept signing with Ed25519, although the posture document called ML-DSA-65
+  the hosted default.
+
 ## [1.18.0] - 2026-11-23
 
 The final release. The TypeScript SDK joins the Python one, the gateway
