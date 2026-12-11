@@ -49,6 +49,7 @@ import zipfile
 from typing import Any, Dict, List
 
 from air_blackbox.export.evidence_bundle import (
+    ROTATIONS_MEMBER,
     V1_MAPPING_PREFIX,
     V1_REQUIRED_FILES,
     canonical_manifest_bytes,
@@ -218,6 +219,39 @@ def _fingerprint(alg: str, pub_hex: str) -> str:
     if not pub_hex:
         return alg
     return f"{alg}:{hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()[:16]}"
+
+
+def _follow_rotations(blob: bytes, manifest_pubkey_hex: str | None):
+    """Walk the bundle's signed key handovers (air-blackbox keys rotate) and
+    return the retired keys they vouch for: (public key hexes, fingerprints).
+
+    Each handover must be signed by both its old and its new key, each must
+    start where the one before it ended, and the last must end at the key
+    that signed this manifest. Anything less fails check 2: a trail that
+    does not reach this bundle's key vouches for nothing in it.
+    """
+    from air_blackbox.keys import verify_rotation
+
+    keys: List[str] = []
+    fingerprints: List[str] = []
+    previous_to = None
+    lines = [ln for ln in blob.decode("utf-8", "replace").splitlines() if ln.strip()]
+    for n, line in enumerate(lines, 1):
+        record = _loads(line, f"{ROTATIONS_MEMBER} line {n}", 2)
+        ok, problems = verify_rotation(record)
+        if not ok:
+            _fail(2, f"key handover {n} does not verify: {'; '.join(problems)}")
+        statement = record["statement"]
+        if previous_to is not None and statement["from"]["public_key"].lower() != previous_to:
+            _fail(2, f"key handover {n} does not start from the key handover "
+                     f"{n - 1} handed to")
+        keys.append(statement["from"]["public_key"].lower())
+        fingerprints.append(statement["from"]["fingerprint"])
+        previous_to = statement["to"]["public_key"].lower()
+    if previous_to is None or previous_to != (manifest_pubkey_hex or "").lower():
+        _fail(2, "the key handovers do not end at the key that signed this "
+                 "bundle, so they vouch for none of its receipts")
+    return keys, fingerprints
 
 
 def verify_bundle(path: str, hmac_key: str | None = None,
@@ -404,19 +438,50 @@ def _verify_bundle(path: str, hmac_key: str | None,
     # fingerprint to a bare algorithm name, which is the value --expect-key
     # is compared against.
     fingerprint = _fingerprint(alg, manifest_pubkey_hex or "")
+    # Records written before a key rotation carry the retired key. The signed
+    # handovers say which retired keys this bundle's key succeeded.
+    retired_keys: List[str] = []
+    retired_fingerprints: List[str] = []
+    if ROTATIONS_MEMBER in signed_files:
+        # A handover vouches for retired keys only on behalf of the key it
+        # ends at, so that key must be what signed this manifest. An
+        # HMAC-signed manifest was signed by whoever holds --key, and the
+        # bundled public key signed nothing: a copied genuine handover there
+        # would lend a pinned identity to someone else's bundle.
+        if alg not in ("ed25519", "ML-DSA-65"):
+            _fail(2, f"the bundle carries key handovers but its manifest is "
+                     f"{alg}-signed; handovers count only in a bundle signed "
+                     "by the key they end at")
+        retired_keys, retired_fingerprints = _follow_rotations(
+            _read(zf, ROTATIONS_MEMBER), manifest_pubkey_hex)
     signer_pinned = False
+    pinned_via = None
     if expect_key:
         want = expect_key.strip().lower()
-        got = fingerprint.lower()
-        # Accept either the full "alg:hex" form or the bare hex portion.
-        if want not in (got, got.split(":")[-1]):
-            _fail(2, f"signer mismatch: bundle is signed by {fingerprint}, "
-                     f"expected {expect_key}. This bundle was not issued by "
-                     "the party you pinned.")
+
+        def _matches(fp: str) -> bool:
+            # Accept either the full "alg:hex" form or the bare hex portion.
+            return want in (fp.lower(), fp.lower().split(":")[-1])
+
+        if not _matches(fingerprint):
+            # A key you pinned before a rotation carries forward: it signed
+            # the handover to this bundle's key itself.
+            pinned_via = next((fp for fp in retired_fingerprints if _matches(fp)), None)
+            if pinned_via is None:
+                _fail(2, f"signer mismatch: bundle is signed by {fingerprint}, "
+                         f"expected {expect_key}. This bundle was not issued by "
+                         "the party you pinned.")
         signer_pinned = True
     print(f"[2/6] Manifest signature ({alg}) and "
           f"{len(manifest.get('files') or {})} file digests: OK", file=out)
-    if signer_pinned:
+    if retired_keys:
+        print(f"      key handovers: {len(retired_keys)}, each signed by its old "
+              f"and new key, ending at {fingerprint}", file=out)
+    if pinned_via:
+        print(f"      signer pinned as {pinned_via} and carried forward by a "
+              f"signed handover to {fingerprint}. Pin {fingerprint} from now on.",
+              file=out)
+    elif signer_pinned:
         print(f"      signer pinned and matched: {fingerprint}", file=out)
     else:
         print(f"      signer NOT pinned: this bundle is signed by "
@@ -471,6 +536,10 @@ def _verify_bundle(path: str, hmac_key: str | None,
 
     # ---- Check 4: per-record receipts -------------------------------------
     checked = 0
+    by_retired_key = 0
+    # The bundle's own key, plus any retired key a verified handover leads
+    # from (check 2). No other key may sign a receipt here.
+    accepted_keys = {manifest_pubkey_hex, *retired_keys} if manifest_pubkey_hex else set()
     for i, rec in enumerate(records):
         receipt = rec.get("receipt")
         if not receipt:
@@ -483,9 +552,10 @@ def _verify_bundle(path: str, hmac_key: str | None,
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) "
                          "lacks a key or signature")
             # Anchor authenticity to the bundle's signing key: a receipt must
-            # be signed by the SAME key that signed the manifest, otherwise
-            # "all signatures valid" would certify nothing about who signed.
-            if manifest_pubkey_hex and pub_hex.lower() != manifest_pubkey_hex:
+            # be signed by the SAME key that signed the manifest (or a key it
+            # verifiably succeeded), otherwise "all signatures valid" would
+            # certify nothing about who signed.
+            if manifest_pubkey_hex and pub_hex.lower() not in accepted_keys:
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) is "
                          "signed by a key other than the bundle's signing key")
             if not _ed25519_verify(bytes.fromhex(pub_hex), sig_hex,
@@ -503,8 +573,8 @@ def _verify_bundle(path: str, hmac_key: str | None,
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) "
                          "lacks a key or signature")
             # Same authenticity anchor as ed25519: the receipt key must be
-            # the bundle's signing key.
-            if manifest_pubkey_hex and pub_hex.lower() != manifest_pubkey_hex:
+            # the bundle's signing key, or a key it verifiably succeeded.
+            if manifest_pubkey_hex and pub_hex.lower() not in accepted_keys:
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) is "
                          "signed by a key other than the bundle's signing key")
             if not mldsa_verify(bytes.fromhex(pub_hex), _auth_payload(receipt),
@@ -524,6 +594,9 @@ def _verify_bundle(path: str, hmac_key: str | None,
             _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) has "
                      f"unsupported signing method '{method}'")
         checked += 1
+        if (method != "hmac-sha256" and manifest_pubkey_hex
+                and pub_hex.lower() != manifest_pubkey_hex):
+            by_retired_key += 1
     # "all signatures valid" over zero receipts certifies nothing. Records
     # without a receipt are skipped above, so a bundle where none carry one
     # passed this check while establishing no authorship whatsoever. Gateway
@@ -536,6 +609,9 @@ def _verify_bundle(path: str, hmac_key: str | None,
     else:
         print(f"[4/6] Receipts: {checked}/{len(records)} records carry a "
               f"receipt, all signatures valid", file=out)
+    if by_retired_key:
+        print(f"      {by_retired_key} of them signed by a retired key, accepted "
+              "through the signed handover", file=out)
 
     # ---- Check 5: manifest counts match reality ---------------------------
     cats = [categorize_record(r) for r in records]
@@ -678,6 +754,8 @@ def _verify_bundle(path: str, hmac_key: str | None,
             "counts": actual, "anchor": anchor_state,
             "public_log": public_log_state,
             "receipts_checked": checked,
+            "key_rotations": len(retired_keys),
+            "receipts_by_retired_key": by_retired_key,
             "bundle_id": manifest.get("bundle_id", "")}
 
 

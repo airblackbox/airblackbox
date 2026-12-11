@@ -12,6 +12,8 @@ AIR Blackbox CLI - AI governance control plane.
     air-blackbox init        # Initialize project templates
 """
 
+import os
+
 import click
 from datetime import datetime
 from rich.console import Console
@@ -2638,6 +2640,170 @@ def attest_check(manifest):
         console.print(f"  [red]❌ {state}:[/] {d['path']}")
     console.print(f"\n  [red]{len(drift)} file(s) drifted from the attested bundle.[/]\n")
     raise SystemExit(1)
+
+
+@main.group()
+def keys():
+    """Signing keys: which algorithm signs, and the move to post-quantum.
+
+    \b
+        air-blackbox keys status ./runs
+        air-blackbox keys rotate ./runs --reason "post-quantum migration"
+        air-blackbox keys verify-rotation ./runs --from-key ed25519:...
+
+    A runs directory keeps its Ed25519 key until you rotate it on purpose.
+    `rotate` makes a new ML-DSA-65 key (needs air-blackbox[pqc]), archives
+    the old one, and logs a handover statement signed by both keys, so a
+    fingerprint pinned with `air-evidence verify --expect-key` can be carried
+    forward to the new one. Restart any server signing into the directory
+    afterwards: it holds the old key in memory until it does.
+    """
+    pass
+
+
+def _key_dirs_or_exit(runs_dir, tree):
+    from air_blackbox.keys import KeyRotationError, key_dirs
+    if not os.path.isdir(runs_dir):
+        console.print(f"[red]Not a directory:[/] {runs_dir}")
+        raise SystemExit(1)
+    if not tree:
+        return [runs_dir]
+    try:
+        dirs = key_dirs(runs_dir)
+    except KeyRotationError as e:
+        console.print(f"[red]{e}[/]")
+        raise SystemExit(1)
+    if not dirs:
+        console.print(f"No signing keys under {runs_dir}.")
+    return dirs
+
+
+@keys.command("status")
+@click.argument("runs_dir", default="./runs")
+@click.option("--tree", is_flag=True,
+              help="Also each subfolder with its own key (one per tenant on a hosted server).")
+def keys_status(runs_dir, tree):
+    """Show the algorithm and fingerprint that sign for RUNS_DIR."""
+    from air_blackbox.keys import key_status, read_rotations
+
+    table = Table(show_header=True, header_style="bold")
+    table.add_column("Directory")
+    table.add_column("Algorithm")
+    table.add_column("Fingerprint")
+    table.add_column("Rotations", justify="right")
+    for d in _key_dirs_or_exit(runs_dir, tree):
+        s = key_status(d)
+        alg = {"ML-DSA-65": "[green]ML-DSA-65[/]", "ed25519": "[yellow]ed25519[/]"}.get(
+            s.algorithm, "[dim]no key yet[/]")
+        table.add_row(d, alg, s.fingerprint or "", str(len(read_rotations(d))))
+    console.print(table)
+
+
+@keys.command("rotate")
+@click.argument("runs_dir", default="./runs")
+@click.option("--tree", is_flag=True,
+              help="Also each subfolder with its own key (one per tenant on a hosted server).")
+@click.option("--reason", default="", help="Why the key is rotated; kept in the signed handover.")
+@click.option("--yes", is_flag=True, help="Do not ask for confirmation.")
+def keys_rotate(runs_dir, tree, reason, yes):
+    """Move RUNS_DIR from its Ed25519 key to a new ML-DSA-65 key."""
+    from air_blackbox.gate.receipt import HAS_MLDSA65
+    from air_blackbox.keys import KeyRotationError, key_status, rotate_to_mldsa
+
+    if not HAS_MLDSA65:
+        console.print("[red]ML-DSA-65 is not installed here.[/] "
+                      "Install it first: pip install 'air-blackbox\\[pqc]'")
+        raise SystemExit(1)
+    todo = []
+    for d in _key_dirs_or_exit(runs_dir, tree):
+        s = key_status(d)
+        if s.algorithm == "ed25519":
+            todo.append(s)
+        elif s.algorithm == "ML-DSA-65":
+            console.print(f"  {d}: already ML-DSA-65, skipped")
+        else:
+            console.print(f"[red]  {d}: no signing key, nothing to rotate[/]")
+            raise SystemExit(1)
+    if not todo:
+        return
+    console.print(f"\nRotating {len(todo)} key(s) from Ed25519 to ML-DSA-65:")
+    for s in todo:
+        console.print(f"  {s.fingerprint}  {s.runs_dir}")
+    console.print("The old keys are archived next to the new ones, not deleted.\n")
+    if not yes and not click.confirm("Rotate?", default=False):
+        console.print("Nothing changed.")
+        raise SystemExit(1)
+    failed = 0
+    for s in todo:
+        try:
+            record = rotate_to_mldsa(s.runs_dir, reason=reason)
+        except KeyRotationError as e:
+            console.print(f"[red]  {s.runs_dir}: {e}[/]")
+            failed += 1
+            continue
+        st = record["statement"]
+        console.print(f"  [green]rotated[/] {s.runs_dir}")
+        console.print(f"    from {st['from']['fingerprint']}")
+        console.print(f"    to   {st['to']['fingerprint']}")
+    console.print("\nRestart any server that signs into these directories: it keeps "
+                  "the old key in memory until it restarts.")
+    if failed:
+        raise SystemExit(1)
+
+
+@keys.command("verify-rotation")
+@click.argument("path", default="./runs")
+@click.option("--from-key", default=None, metavar="FINGERPRINT",
+              help="The fingerprint you pinned before; the handovers must start from it.")
+def keys_verify_rotation(path, from_key):
+    """Check the signed handovers in PATH (a runs directory or a
+    key-rotations.jsonl file). Exits 1 on any problem.
+
+    Each handover must be signed by both its old and its new key, and each
+    must start from the key the one before it handed to. For a runs
+    directory, the last handover must end at the key signing there now.
+    """
+    import json as _json
+    from air_blackbox.keys import ROTATIONS_FILE, key_status, verify_rotation
+
+    is_dir = os.path.isdir(path)
+    file_path = os.path.join(path, ROTATIONS_FILE) if is_dir else path
+    if not os.path.isfile(file_path):
+        console.print(f"[red]No key rotations found at {file_path}[/]")
+        raise SystemExit(1)
+    with open(file_path) as f:
+        lines = [ln for ln in f if ln.strip()]
+    problems = []
+    previous_to = None
+    for n, line in enumerate(lines, 1):
+        try:
+            record = _json.loads(line)
+            st = record["statement"]
+            frm, to = st["from"]["fingerprint"], st["to"]["fingerprint"]
+        except (ValueError, KeyError, TypeError) as e:
+            problems.append(f"handover {n}: unreadable ({e!r})")
+            continue
+        ok, why = verify_rotation(record)
+        problems += [f"handover {n}: {p}" for p in why]
+        if n == 1 and from_key and frm.lower() != from_key.strip().lower():
+            problems.append(f"handover 1 starts from {frm}, not the pinned {from_key}")
+        if previous_to and frm != previous_to:
+            problems.append(f"handover {n} starts from {frm}, but handover {n - 1} "
+                            f"handed to {previous_to}")
+        console.print(f"  {n}. {st.get('rotated_at', '?')}  {frm}  ->  {to}"
+                      + ("" if ok else "  [red]FAILED[/]"))
+        previous_to = to
+    if is_dir and previous_to:
+        current = key_status(path).fingerprint
+        if current != previous_to:
+            problems.append(f"the key signing here now is {current}, not the last "
+                            f"handover's {previous_to}")
+    if problems:
+        for p in problems:
+            console.print(f"[red]  {p}[/]")
+        raise SystemExit(1)
+    console.print(f"\n[green]Handovers verified.[/] Pin the current signer with "
+                  f"air-evidence verify --expect-key {previous_to}")
 
 
 if __name__ == "__main__":
