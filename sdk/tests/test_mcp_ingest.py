@@ -438,3 +438,22 @@ def test_anchor_timeout_is_configurable(server, monkeypatch):
     assert server._anchor_timeout() == 3.0
     monkeypatch.setenv("AIR_ANCHOR_TIMEOUT", "garbage")
     assert server._anchor_timeout() == 6.0
+
+
+# ---- storage failure -----------------------------------------------------
+
+def test_an_event_that_was_not_stored_is_not_acknowledged(server, monkeypatch):
+    """A 200 makes the caller's outbox drop the event. When the disk is full
+    that would lose it for good."""
+    with monkeypatch.context() as broken:
+        broken.setattr(server.AuditChain, "write", lambda self, record: None)
+        assert _post(server, _payload(server, [_event("e1")])).status_code == 503
+
+    r = _post(server, _payload(server, [_event("e1")]))
+    assert r.status_code == 200
+    assert "duplicate" not in _body_of(r)["results"][0]
+
+
+def test_the_agent_is_told_when_nothing_was_recorded(server, monkeypatch):
+    monkeypatch.setattr(server.AuditChain, "write", lambda self, record: None)
+    assert server.record_action("send_email").startswith("NOT RECORDED")

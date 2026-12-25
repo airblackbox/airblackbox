@@ -198,6 +198,11 @@ func runBatchReplay() {
 	if result.OverallDrift {
 		os.Exit(1)
 	}
+	// Exit 2 if something could not be replayed: that is not a pass.
+	if result.Errored > 0 {
+		log.Printf("%d of %d traces could not be replayed", result.Errored, result.TotalTraces)
+		os.Exit(2)
+	}
 }
 
 // --- Shared helpers ---

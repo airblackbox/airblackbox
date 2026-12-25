@@ -98,13 +98,16 @@ async def api_run(run_id: str):
     if not safe or len(run_id) > 64:
         raise HTTPException(status_code=400, detail="invalid run id")
 
-    matches = glob.glob(
-        os.path.join(RUNS_DIR, "**", f"{run_id}.air.json"), recursive=True
-    )
-    if not matches:
+    # Look the name up among the records that exist, rather than building a
+    # path from what the visitor sent.
+    pattern = os.path.join(RUNS_DIR, "**", "*.air.json")
+    record_path = next((p for p in glob.iglob(pattern, recursive=True)
+                        if os.path.basename(p) == f"{run_id}.air.json"), None)
+    if record_path is None:
         raise HTTPException(status_code=404, detail="run not found")
+
     try:
-        with open(matches[0]) as f:
+        with open(record_path) as f:
             record = json.load(f)
     except (json.JSONDecodeError, OSError):
         raise HTTPException(status_code=500, detail="record unreadable")

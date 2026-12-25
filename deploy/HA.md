@@ -10,8 +10,13 @@ about the current architecture. No hand-waving.
 helm install air ./deploy/helm/air-gateway \
   --set providerURL=https://api.openai.com \
   --set vault.endpoint=your-s3-endpoint:9000 \
-  --set vault.existingSecret=air-vault-creds
+  --set vault.existingSecret=air-vault-creds \
+  --set trustSigningKey.existingSecret=air-signing-key
 ```
+
+The signing key secret holds `TRUST_SIGNING_KEY` (`openssl rand -hex 32`).
+Without one, every pod signs with a key of its own that disappears with the
+pod, and what it recorded can no longer be verified.
 
 This deploys 2 stateless gateway replicas behind a Service, with pod
 anti-affinity so they land on different nodes, readiness and liveness probes
@@ -35,7 +40,7 @@ restarting an unhealthy replica never drops in-flight requests on the others.
 
 ## What is per-replica (read this part)
 
-**The HMAC audit chain is in-memory, per replica.** Each gateway instance
+**The HMAC audit chain is per replica.** It is kept in `RUNS_DIR`. Each gateway instance
 maintains its own chain. With 3 replicas you have 3 chains, and each chain is
 individually complete and verifiable: every entry links to the previous
 entry's hash within that replica, and `verify.py` validates each one
@@ -62,7 +67,8 @@ Each bundle is independently signed and verifiable. For an auditor, N valid
 chains from N replicas is acceptable evidence. It is more chains, not weaker
 chains.
 
-**Chain lifetime equals pod lifetime.** A restarted pod starts a fresh chain.
+**Chain lifetime equals pod lifetime.** The records folder is an emptyDir: it
+survives a container restart, but a replaced pod starts a fresh chain.
 If your compliance posture requires unbroken chains across restarts, export
 evidence on a schedule (a CronJob hitting `/v1/audit/export` per pod) so every
 chain segment is captured before its pod recycles.
@@ -79,7 +85,7 @@ ChainStore interface
   Head() (Entry, error)
 ```
 
-- **Default: in-memory** (today's behavior, zero infrastructure)
+- **Default: a file per replica** (today's behavior, zero infrastructure)
 - **Postgres backend**: single global chain across replicas, survives
   restarts, serializable append ordering
 - **ClickHouse backend**: trace-volume episode storage at scale
@@ -100,7 +106,7 @@ add one for failure headroom.
 
 | Failure | Behavior |
 |---------|----------|
-| One replica crashes | Service routes around it; liveness probe restarts it; its chain restarts fresh |
+| One replica crashes | Service routes around it; liveness probe restarts it; its chain continues |
 | Vault unreachable | All replicas keep proxying; vault writes fail gracefully (witness contract) |
 | Collector unreachable | All replicas keep proxying; spans drop silently |
 | Node loss | Anti-affinity means the other replica is on a different node |

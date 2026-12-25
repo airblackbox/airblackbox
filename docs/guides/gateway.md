@@ -62,6 +62,20 @@ configured, the full request and response (including any tool calls the model
 asked for) are stored there by reference. To record tool executions, use a
 trust layer (Python) or the [TypeScript package](../../js/README.md).
 
+## Limits for runaway agents
+
+Set `GUARDRAILS_CONFIG` to a copy of [`guardrails.yaml`](../../guardrails.yaml). The gateway then answers 429 when a session goes over its token or cost budget, repeats a prompt or an identical tool call, or keeps failing. It answers 403 when a request breaks a policy, such as one on personal data.
+
+**Send an `X-Session-ID` header**, one value per conversation or task:
+
+```python
+client.chat.completions.create(..., extra_headers={"X-Session-ID": task_id})
+```
+
+Without it, everything that uses one API key looks like a single session, so the gateway logs and alerts but does not block. Budgets need the provider to report usage: for streamed OpenAI chat completions, set `stream_options={"include_usage": True}`.
+
+Personal data is redacted from the whole conversation before it leaves, tool results included. It finds formats, such as card numbers and US social security numbers, not names or addresses. Refused calls are recorded with status `blocked`, without their content.
+
 ## Performance
 
 Measured, reproducible, and published in [BENCHMARKS.md](../../BENCHMARKS.md):
@@ -104,7 +118,8 @@ make up                   # running in ~8 seconds
 ```bash
 helm install air deploy/helm/air-gateway \
   --set providerURL=https://api.openai.com \
-  --set vault.existingSecret=air-vault-creds
+  --set vault.existingSecret=air-vault-creds \
+  --set trustSigningKey.existingSecret=air-signing-key
 ```
 
 Ships with 2 replicas, pod anti-affinity, health probes, and optional HPA. See [deploy/HA.md](../../deploy/HA.md) for the high-availability story, including how per-replica audit chains stay independently verifiable.

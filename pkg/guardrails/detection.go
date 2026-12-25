@@ -1,14 +1,16 @@
 package guardrails
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"strings"
 	"time"
 )
 
 // EvalRequest contains the parsed request data needed for detection.
 type EvalRequest struct {
-	PromptText string   // the last user message content
-	ToolNames  []string // tool_choice or function names in the request
+	PromptText string   // a new user message, or "" when the agent is between tool calls
+	ToolNames  []string // tool calls the agent just made (see ToolCallKey)
 	Model      string
 }
 
@@ -53,6 +55,10 @@ func Evaluate(cfg *Config, mgr *Manager, sessionID string, req *EvalRequest) *Vi
 		return v
 	}
 
+	if v := checkCostBudget(cfg, sessionID, req.Model, totalTokens); v != nil {
+		return v
+	}
+
 	// Rule 2: Prompt loop
 	if v := checkPromptLoop(cfg, sessionID, promptHistory, req.PromptText); v != nil {
 		return v
@@ -90,6 +96,34 @@ func checkTokenBudget(cfg *Config, sessionID string, totalTokens int) *Violation
 		}
 	}
 	return nil
+}
+
+// checkCostBudget triggers when a session's estimated cost reaches its limit.
+// The estimate prices all of the session's tokens at the current model's rate
+// in prevention.model_limits.cost_per_mtoken; a model without a rate there
+// has no cost limit.
+func checkCostBudget(cfg *Config, sessionID, model string, totalTokens int) *Violation {
+	max := cfg.Budgets.MaxSessionCostUSD
+	if max <= 0 {
+		return nil
+	}
+	cost := estimateSessionCost(cfg.Prevention.ModelLimits.CostPerMToken, model, totalTokens)
+	if cost < max {
+		return nil
+	}
+	return &Violation{
+		Rule:      "cost_budget",
+		Message:   fmt.Sprintf("Session halted: estimated cost reached the limit ($%.2f / $%.2f).", cost, max),
+		SessionID: sessionID,
+		Details:   map[string]interface{}{"estimated_cost_usd": cost, "max_cost_usd": max},
+	}
+}
+
+// ToolCallKey identifies a tool call by its name and arguments, so reading
+// three different files is three different calls, and asking for the same
+// file three times is a repeat.
+func ToolCallKey(name, arguments string) string {
+	return fmt.Sprintf("%s\x00%x", name, sha256.Sum256([]byte(arguments)))
 }
 
 // checkPromptLoop triggers if the last N prompts are too similar.
@@ -134,7 +168,7 @@ func checkPromptLoop(cfg *Config, sessionID string, history []promptEntry, curre
 	return nil
 }
 
-// checkToolRetryStorm triggers if the same tool is called too many times
+// checkToolRetryStorm triggers if the same tool call is made too many times
 // within a short window.
 func checkToolRetryStorm(cfg *Config, sessionID string, toolCalls map[string][]time.Time, currentTools []string) *Violation {
 	maxCalls := cfg.ToolProtection.MaxRepeatCalls
@@ -160,13 +194,14 @@ func checkToolRetryStorm(cfg *Config, sessionID string, toolCalls map[string][]t
 		}
 
 		if recentCount >= maxCalls {
+			tool, _, _ = strings.Cut(tool, "\x00")
 			return &Violation{
 				Rule:      "tool_retry_storm",
-				Message:   fmt.Sprintf("Session halted: tool '%s' called %d times in %d seconds.", tool, recentCount, windowSec),
+				Message:   fmt.Sprintf("Session halted: tool '%s' called %d times in %d seconds with the same arguments.", tool, recentCount, windowSec),
 				SessionID: sessionID,
 				Details: map[string]interface{}{
-					"tool_name":     tool,
-					"call_count":    recentCount,
+					"tool_name":      tool,
+					"call_count":     recentCount,
 					"window_seconds": windowSec,
 				},
 			}

@@ -16,9 +16,10 @@ services:
   prometheus:
     image: prom/prometheus:v2.51.0
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      # Relative to the repo root: Compose resolves paths against the first -f file.
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'

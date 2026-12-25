@@ -60,8 +60,11 @@ def resolve_signing_key(runs_dir: Optional[str] = None,
                 key = f.read().strip()
             if key:
                 return key
-        except OSError:
+        except FileNotFoundError:
             pass  # no colocated key: use the default
+        except OSError as exc:
+            logger.warning("Cannot read the signing key in %s (%s). Using the public development "
+                           "key, which will not match records signed with that file.", runs_dir, exc)
     return DEFAULT_SIGNING_KEY
 
 

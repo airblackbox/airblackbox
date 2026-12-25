@@ -26,7 +26,7 @@ type PreventionResult struct {
 // If any policy blocks, we return immediately. Otherwise, modifications accumulate.
 //
 // Returns a result with Blocked=false and ModifiedBody=nil if no prevention config exists.
-func EvaluatePrevention(cfg *Config, reqBody []byte, promptText string, toolNames []string, model string, sessionTokens int) *PreventionResult {
+func EvaluatePrevention(cfg *Config, reqBody []byte, toolNames []string, model string, sessionTokens int) *PreventionResult {
 	result := &PreventionResult{}
 
 	if cfg == nil {
@@ -36,23 +36,22 @@ func EvaluatePrevention(cfg *Config, reqBody []byte, promptText string, toolName
 
 	// Track whether we need to rewrite the request body.
 	needsRewrite := false
-	newPrompt := promptText
 	newTools := toolNames
 	newModel := model
 
 	// --- Rule 1: PII blocking/redaction ---
 	if prev.PII.Enabled {
-		blocked, redacted := checkPII(prev.PII, promptText)
+		blocked, redacted := redactBody(prev.PII, reqBody)
 		if blocked {
 			result.Blocked = true
 			result.BlockReason = "PII detected in request (policy: block)"
 			return result
 		}
-		if redacted != promptText {
-			newPrompt = redacted
+		if redacted != nil {
+			reqBody = redacted
+			result.ModifiedBody = redacted
 			result.PIIRedacted = true
-			needsRewrite = true
-			log.Printf("[prevention] PII redacted from prompt")
+			log.Printf("[prevention] PII redacted from request")
 		}
 	}
 
@@ -85,10 +84,10 @@ func EvaluatePrevention(cfg *Config, reqBody []byte, promptText string, toolName
 
 	// If any modifications were made, rewrite the request body.
 	if needsRewrite {
-		modified, err := modifyRequestBody(reqBody, newPrompt, newTools, newModel, promptText)
+		modified, err := modifyRequestBody(reqBody, newTools, newModel)
 		if err != nil {
 			log.Printf("[prevention] failed to modify request body: %v", err)
-			// Fall through with original body rather than blocking.
+			// Fall through without these changes rather than blocking.
 			return result
 		}
 		result.ModifiedBody = modified
@@ -98,8 +97,8 @@ func EvaluatePrevention(cfg *Config, reqBody []byte, promptText string, toolName
 }
 
 // modifyRequestBody applies prevention modifications to the raw JSON request.
-// It updates messages (for PII redaction), tools (for filtering), and model (for downgrade).
-func modifyRequestBody(body []byte, newPrompt string, newTools []string, newModel string, originalPrompt string) ([]byte, error) {
+// It updates tools (for filtering) and model (for downgrade).
+func modifyRequestBody(body []byte, newTools []string, newModel string) ([]byte, error) {
 	// Parse the body into a generic map to preserve all fields.
 	var req map[string]json.RawMessage
 	if err := json.Unmarshal(body, &req); err != nil {
@@ -112,14 +111,6 @@ func modifyRequestBody(body []byte, newPrompt string, newTools []string, newMode
 		req["model"] = modelJSON
 	}
 
-	// Update messages if prompt was redacted (PII).
-	if newPrompt != originalPrompt {
-		if messagesRaw, ok := req["messages"]; ok {
-			modified := redactMessagesJSON(messagesRaw, originalPrompt, newPrompt)
-			req["messages"] = modified
-		}
-	}
-
 	// Update tools if filtered.
 	if newTools != nil {
 		if toolsRaw, ok := req["tools"]; ok {
@@ -129,70 +120,6 @@ func modifyRequestBody(body []byte, newPrompt string, newTools []string, newMode
 	}
 
 	return json.Marshal(req)
-}
-
-// redactMessagesJSON replaces occurrences of originalText with redactedText
-// in the messages array.
-func redactMessagesJSON(messagesRaw json.RawMessage, original, redacted string) json.RawMessage {
-	var messages []map[string]json.RawMessage
-	if err := json.Unmarshal(messagesRaw, &messages); err != nil {
-		return messagesRaw // can't parse, return original
-	}
-
-	for i, msg := range messages {
-		roleRaw, ok := msg["role"]
-		if !ok {
-			continue
-		}
-		var role string
-		if err := json.Unmarshal(roleRaw, &role); err != nil || role != "user" {
-			continue
-		}
-
-		contentRaw, ok := msg["content"]
-		if !ok {
-			continue
-		}
-
-		// Try string content.
-		var text string
-		if err := json.Unmarshal(contentRaw, &text); err == nil {
-			if text == original {
-				newContent, _ := json.Marshal(redacted)
-				messages[i]["content"] = newContent
-			}
-			continue
-		}
-
-		// Try array-of-parts content.
-		var parts []map[string]json.RawMessage
-		if err := json.Unmarshal(contentRaw, &parts); err == nil {
-			for j, part := range parts {
-				typeRaw, ok := part["type"]
-				if !ok {
-					continue
-				}
-				var partType string
-				if err := json.Unmarshal(typeRaw, &partType); err != nil || partType != "text" {
-					continue
-				}
-				textRaw, ok := part["text"]
-				if !ok {
-					continue
-				}
-				var partText string
-				if err := json.Unmarshal(textRaw, &partText); err == nil && partText == original {
-					newText, _ := json.Marshal(redacted)
-					parts[j]["text"] = newText
-				}
-			}
-			newParts, _ := json.Marshal(parts)
-			messages[i]["content"] = newParts
-		}
-	}
-
-	result, _ := json.Marshal(messages)
-	return result
 }
 
 // ToolName returns a tool definition's name in any API shape: chat

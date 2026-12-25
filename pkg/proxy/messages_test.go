@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/airblackbox/gateway/pkg/guardrails"
 	"github.com/airblackbox/gateway/pkg/recorder"
@@ -335,4 +336,38 @@ func TestMessagesProviderComesFromTheAnthropicUpstream(t *testing.T) {
 	if got := upstreamBase(Config{}, "/v1/messages"); got != DefaultAnthropicURL {
 		t.Errorf("default Anthropic upstream = %q", got)
 	}
+}
+
+// With the approval webhook turned off (the shipped guardrails.yaml), a
+// guardrail that fires must block. Before, "approval off" was read as
+// "approved", so a session over its token budget kept getting 200s.
+func TestGuardrailBlocksWhenApprovalIsOff(t *testing.T) {
+	var c capture
+	up := mockUpstream(t, &c, "application/json", `{"id":"c1","model":"gpt-4o","usage":{"prompt_tokens":1000,"completion_tokens":100,"total_tokens":1100}}`)
+	gr := &guardrails.Config{}
+	gr.Budgets.MaxSessionTokens = 1000
+	gr.Prevention.Approval = guardrails.ApprovalConfig{Enabled: false}
+	h := Handler(Config{ProviderURL: up.URL, Guardrails: gr, Sessions: guardrails.NewManager(time.Hour)})
+
+	send := func(text string) int {
+		req := httptest.NewRequest("POST", "/v1/chat/completions",
+			strings.NewReader(`{"model":"gpt-4o","messages":[{"role":"user","content":"`+text+`"}]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Session-ID", "agent-1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := send("first step"); code != 200 {
+		t.Fatalf("first request status = %d, want 200", code)
+	}
+	// Token usage is recorded after the response; give it a moment.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if code := send("second step"); code == http.StatusTooManyRequests {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("a session over its token budget was never blocked while approval is off")
 }
