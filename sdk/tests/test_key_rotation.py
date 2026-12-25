@@ -313,3 +313,21 @@ def test_verify_rotation_refuses_a_broken_trail(tmp_path):
 
     result = runner.invoke(main, ["keys", "verify-rotation", str(tmp_path / "nowhere")])
     assert result.exit_code == 1
+
+
+@pqc
+def test_the_connector_accepts_receipts_from_before_a_rotation(tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    from air_blackbox import mcp_server
+    d = _legacy_ed25519_dir(tmp_path)
+    monkeypatch.setattr(mcp_server, "RUNS_DIR", d)
+    monkeypatch.setattr(mcp_server, "_signers", {})
+    monkeypatch.setattr(mcp_server, "_chains", {})
+    mcp_server.record_action("before")
+    rotate_to_mldsa(d)
+    mcp_server._signers.clear()  # the restart the rotation asks for
+    mcp_server.record_action("after")
+    assert mcp_server.verify_receipts().startswith("ALL RECEIPTS VALID: 2/2")
+
+    os.remove(os.path.join(d, "key-rotations.jsonl"))
+    assert mcp_server.verify_receipts().startswith("RECEIPT FAILURE")

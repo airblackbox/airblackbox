@@ -199,3 +199,20 @@ def read_rotations(runs_dir: str) -> list:
         return []
     with open(path) as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def retired_keys(runs_dir: str) -> set:
+    """Public keys this directory verifiably signed with before its current
+    one: each handover is signed by both keys, starts where the last ended,
+    and the trail ends at the key in use. Empty if any of that fails."""
+    keys, previous = set(), None
+    for record in read_rotations(runs_dir):
+        statement = record.get("statement", {})
+        if not verify_rotation(record)[0]:
+            return set()
+        if previous is not None and statement["from"]["public_key"] != previous:
+            return set()
+        keys.add(statement["from"]["public_key"])
+        previous = statement["to"]["public_key"]
+    loaded = load_signing_key(os.path.join(runs_dir, RECEIPT_KEY_FILE))
+    return keys if loaded and previous == _public_key_hex(loaded) else set()

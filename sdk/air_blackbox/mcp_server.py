@@ -858,10 +858,14 @@ def verify_receipts() -> str:
     shared HMAC key), this proves WHO authorized each action using public-key
     signatures - anyone can verify with the public key, no secret needed."""
 
+    from air_blackbox.gate.receipt import verify_receipt
+    from air_blackbox.keys import retired_keys
+
     tenant = _current_tenant()
     signer = _tenant_signer(tenant)
     engine = ReplayEngine(runs_dir=_tenant_runs_dir(tenant))
     engine.load()
+    retired = retired_keys(_tenant_runs_dir(tenant))
 
     checked = valid = 0
     for raw in engine._raw_records:
@@ -869,7 +873,9 @@ def verify_receipts() -> str:
         if not r:
             continue
         checked += 1
-        if signer.verify_authorization(_receipt_from_dict(r)):
+        if r.get("signing_public_key") in retired:  # signed before a key rotation
+            valid += bool(verify_receipt(r)[0])
+        elif signer.verify_authorization(_receipt_from_dict(r)):
             valid += 1
 
     pub = signer.public_key_hex or "(hmac fallback - no public key)"
