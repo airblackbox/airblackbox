@@ -18,8 +18,6 @@ import hmac
 import json
 import os
 import tempfile
-import uuid
-from datetime import datetime
 
 
 def _run_async(coro):

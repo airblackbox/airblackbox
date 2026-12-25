@@ -104,11 +104,11 @@ def _bias_checks(scan_path: str) -> list[dict]:
 
 
 #: Runtime-check advice for projects with no Python: the trust layers are pip
-#: packages. TypeScript and JavaScript have their own recorder on npm; the
+#: packages. TypeScript and JavaScript have their own recorder, built from js/; the
 #: gateway is a proxy any SDK can use (OpenAI-compatible routes plus the
 #: Anthropic Messages API).
-GATEWAY_HINT_JS = ("TypeScript/JavaScript: npm install air-blackbox (records tool calls and "
-                   "enforces a covenant). Any language: start the AIR gateway (docker compose up) "
+GATEWAY_HINT_JS = ("TypeScript/JavaScript: the recorder in js/ (not on npm; build it from "
+                   "github.com/airblackbox/airblackbox). Any language: start the AIR gateway (docker compose up) "
                    "and point your SDK client's base URL at http://localhost:8080/v1 "
                    "(Anthropic SDK: http://localhost:8080)")
 
@@ -116,7 +116,7 @@ GATEWAY_HINT_JS = ("TypeScript/JavaScript: npm install air-blackbox (records too
 def _runtime_hint(rec_pkg: str, js_only: bool) -> str:
     if js_only:
         return GATEWAY_HINT_JS
-    return f"pip install {rec_pkg}  # or start gateway: docker compose up"
+    return f'pip install "{rec_pkg}"  # or start gateway: docker compose up'
 
 
 def _is_js_only(scan_path: str) -> bool:
@@ -127,14 +127,16 @@ def _is_js_only(scan_path: str) -> bool:
     return bool(langs) and PYTHON not in langs
 
 
+#: Trust layers ship inside this package; the extra adds the framework.
+DEFAULT_TRUST_EXTRA = "air-blackbox[langchain]"
 TRUST_LAYER_MAP = {
-    "langchain": "air-langchain-trust",
-    "crewai": "air-crewai-trust",
-    "openai": "air-openai-trust",
-    "anthropic": "air-anthropic-trust",
-    "google.adk": "air-adk-trust",
-    "google_adk": "air-adk-trust",
-    "vertexai": "air-adk-trust",
+    "langchain": "air-blackbox[langchain]",
+    "crewai": "air-blackbox[crewai]",
+    "openai": "air-blackbox[openai]",
+    "anthropic": "air-blackbox[claude]",
+    "google.adk": "air-blackbox[adk]",
+    "google_adk": "air-blackbox[adk]",
+    "vertexai": "air-blackbox[adk]",
 }
 
 FRAMEWORK_IMPORTS = {
@@ -233,7 +235,7 @@ def get_trust_layer_recommendation(scan_path: str) -> str:
     detected = [fw for fw in detect_frameworks(scan_path) if fw in TRUST_LAYER_MAP]
     if detected:
         return TRUST_LAYER_MAP[detected[0]]
-    return "air-langchain-trust"
+    return DEFAULT_TRUST_EXTRA
 
 
 def run_all_checks(status: GatewayStatus, scan_path: str = ".", standard: str = "all") -> list[dict]:
@@ -290,7 +292,7 @@ def run_all_checks(status: GatewayStatus, scan_path: str = ".", standard: str = 
     # scan this is detected[0] exactly as before. npm frameworks have no
     # trust layer and are skipped.
     mapped = [fw for fw in detected if fw in TRUST_LAYER_MAP]
-    rec_pkg = TRUST_LAYER_MAP[mapped[0]] if mapped else "air-langchain-trust"
+    rec_pkg = TRUST_LAYER_MAP[mapped[0]] if mapped else DEFAULT_TRUST_EXTRA
     js_only = _is_js_only(scan_path)
 
     # Group code findings by article number. Only EU AI Act findings carry an
@@ -425,7 +427,7 @@ def run_all_checks(status: GatewayStatus, scan_path: str = ".", standard: str = 
     return results, detected, rec_pkg, crosswalk_hint
 
 
-def _check_article_9(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_9(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     risk_files = ["RISK_ASSESSMENT.md", "risk_assessment.md", "risk_register.json", "RISK_MANAGEMENT.md"]
     has_risk = any(os.path.exists(os.path.join(scan_path, f)) for f in risk_files)
@@ -451,7 +453,7 @@ def _check_article_9(status, scan_path, code_findings=None, rec_pkg="air-langcha
     return result
 
 
-def _check_article_10(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_10(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     if status.reachable or (status.total_runs > 0 and status.audit_chain_intact):
         src = "Gateway" if status.reachable else "Trust layer"
@@ -468,7 +470,7 @@ def _check_article_10(status, scan_path, code_findings=None, rec_pkg="air-langch
         checks.append(ComplianceCheck(name="PII detection in prompts", article=10, detection="auto",
             status="warn",
             evidence=f"Runtime check skipped - gateway not running. {'Found ' + str(status.total_runs) + ' logged runs.' if status.total_runs > 0 else 'Start it to enable this check.'}",
-            fix_hint=(GATEWAY_HINT_JS if js_only else f"Start gateway or install a trust layer package (pip install {rec_pkg})"),
+            fix_hint=(GATEWAY_HINT_JS if js_only else f'Start gateway or install a trust layer (pip install "{rec_pkg}")'),
             tier="runtime"))
     dg_files = ["DATA_GOVERNANCE.md", "data_governance.md"]
     has_dg = any(os.path.exists(os.path.join(scan_path, f)) for f in dg_files)
@@ -488,7 +490,7 @@ def _check_article_10(status, scan_path, code_findings=None, rec_pkg="air-langch
     return result
 
 
-def _check_article_11(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_11(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     readme = os.path.exists(os.path.join(scan_path, "README.md"))
     checks.append(ComplianceCheck(name="System description (README)", article=11, detection="hybrid",
@@ -529,7 +531,7 @@ def _check_article_11(status, scan_path, code_findings=None, rec_pkg="air-langch
     return result
 
 
-def _check_article_12(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_12(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     if status.reachable and status.total_runs > 0:
         checks.append(ComplianceCheck(name="Automatic event logging", article=12, detection="auto", status="pass",
@@ -541,11 +543,11 @@ def _check_article_12(status, scan_path, code_findings=None, rec_pkg="air-langch
             tier="runtime"))
     elif status.reachable:
         checks.append(ComplianceCheck(name="Automatic event logging", article=12, detection="auto", status="warn",
-            evidence=f"Gateway running but no events logged yet.", fix_hint="Route traffic through gateway",
+            evidence="Gateway running but no events logged yet.", fix_hint="Route traffic through gateway",
             tier="runtime"))
     else:
         checks.append(ComplianceCheck(name="Automatic event logging", article=12, detection="auto", status="warn",
-            evidence=f"Runtime check skipped - gateway not running. Install a trust layer for inline logging.",
+            evidence="Runtime check skipped - gateway not running. Install a trust layer for inline logging.",
             fix_hint=_runtime_hint(rec_pkg, js_only),
             tier="runtime"))
     if status.audit_chain_intact and status.audit_chain_length > 0:
@@ -591,7 +593,7 @@ def _check_article_12(status, scan_path, code_findings=None, rec_pkg="air-langch
     return result
 
 
-def _check_article_14(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_14(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     if status.total_runs > 0:
         checks.append(ComplianceCheck(name="Human-in-the-loop mechanism", article=14, detection="auto", status="warn",
@@ -628,7 +630,7 @@ def _check_article_14(status, scan_path, code_findings=None, rec_pkg="air-langch
     return result
 
 
-def _check_article_15(status, scan_path, code_findings=None, rec_pkg="air-langchain-trust", js_only=False):
+def _check_article_15(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRUST_EXTRA, js_only=False):
     checks = []
     if status.reachable:
         checks.append(ComplianceCheck(name="Prompt injection protection", article=15, detection="auto", status="pass",

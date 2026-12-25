@@ -19,7 +19,6 @@ from click.testing import CliRunner
 from air_blackbox.export.air_evidence import RECEIPT_KEY_FILE, signer_for
 from air_blackbox.gate.receipt import HAS_MLDSA65
 from air_blackbox.keys import (
-    ROTATIONS_FILE,
     KeyRotationError,
     key_dirs,
     key_status,
@@ -97,6 +96,21 @@ def test_a_second_rotation_or_a_missing_key_changes_nothing(tmp_path):
     assert sorted(os.listdir(d)) == files
     with pytest.raises(KeyRotationError, match="no signing key"):
         rotate_to_mldsa(str(tmp_path / "empty"))
+
+
+@pqc
+def test_a_rotation_interrupted_before_the_key_was_replaced_can_be_redone(tmp_path):
+    d = _legacy_ed25519_dir(tmp_path)
+    key_file = os.path.join(d, RECEIPT_KEY_FILE)
+    old_seed = open(key_file).read()
+    rotate_to_mldsa(d)
+    with open(key_file, "w") as f:  # as if it stopped right before the last step
+        f.write(old_seed)
+
+    record = rotate_to_mldsa(d)
+
+    assert read_rotations(d) == [record]
+    assert record["statement"]["to"]["fingerprint"] == key_status(d).fingerprint
 
 
 @pqc

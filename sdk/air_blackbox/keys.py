@@ -136,8 +136,12 @@ def rotate_to_mldsa(runs_dir: str, reason: str = "",
         old_text = f.read()
     stamp = when.replace(":", "").replace("-", "")
     _write_private(os.path.join(runs_dir, f"{RECEIPT_KEY_FILE}.retired-{stamp}"), old_text)
-    with open(os.path.join(runs_dir, ROTATIONS_FILE), "a") as f:
-        f.write(json.dumps(record, sort_keys=True) + "\n")
+    # A handover left by such a crash named a new key that was never installed,
+    # so it is dropped here: keeping it would break the trail for good.
+    log = [r for r in read_rotations(runs_dir)
+           if r["statement"]["from"]["public_key"] != old.public_key_hex] + [record]
+    _write_private(os.path.join(runs_dir, ROTATIONS_FILE),
+                   "".join(json.dumps(r, sort_keys=True) + "\n" for r in log))
     _write_private(key_path, json.dumps({"algorithm": "ML-DSA-65",
                                          "public_key": new_pub.hex(),
                                          "secret_key": new_secret.hex()}))

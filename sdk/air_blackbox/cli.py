@@ -15,13 +15,21 @@ AIR Blackbox CLI - AI governance control plane.
 import os
 
 import click
+from air_blackbox._time import utcnow
 from datetime import datetime
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from air_blackbox import __version__ as _ab_version
 
 console = Console()
+
+
+def quoted(package: str) -> str:
+    """Quote a requirement with an extra: zsh, the macOS default, would treat
+    the brackets as a file pattern."""
+    return f'"{package}"'
 
 
 AIR_BANNER = r"""[bold #00d4aa]
@@ -35,7 +43,12 @@ AIR_BANNER = r"""[bold #00d4aa]
 
 
 def print_banner():
-    from rich.rule import Rule
+    """Print the banner for a person at a terminal. It goes to stderr, and is
+    skipped when stderr is not a terminal, so it never mixes with output that
+    a script or CI job reads."""
+    console = Console(stderr=True)
+    if not console.is_terminal:
+        return
     console.print(AIR_BANNER)
     console.print("  [dim]EU AI Act Compliance · AI-BOM · Audit Chain · Incident Replay[/dim]")
     console.print()
@@ -145,7 +158,7 @@ def setup():
 
 @main.command()
 @click.option("--gateway", default="http://localhost:8080", envvar="AIR_GATEWAY_URL", help="Gateway URL (or AIR_GATEWAY_URL)")
-@click.option("--scan", default=".", help="Path to scan for code-level checks")
+@click.option("--scan", default=".", type=click.Path(exists=True), help="Path to scan for code-level checks")
 @click.option("--runs-dir", default=None, help="Path to .air.json records directory")
 @click.option("--format", "fmt", type=click.Choice(["table", "json"]), default="table")
 @click.option("--verbose", "-v", is_flag=True, help="Show detection type and fix hints")
@@ -157,8 +170,23 @@ def setup():
                    "local Ollama; sends AIR_GATEWAY_KEY. Or set AIR_MODEL_SERVER.")
 @click.option("--no-save", is_flag=True, help="Don't save results to compliance history")
 @click.option("--standard", default="all", type=click.Choice(["eu", "us", "all"]), help="Jurisdiction: eu, us, or all")
-def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_server, no_save, standard):
-    """Check AI compliance across EU and US jurisdictions."""
+@click.option("--fail-on", type=click.Choice(["never", "fail", "warn"]), default="never", show_default=True,
+              help="Exit 1 when a check has this result or worse, for use in CI")
+@click.pass_context
+def comply(ctx, gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_server, no_save, standard, fail_on):
+    """Check AI compliance across EU and US jurisdictions.
+
+    \b
+    Exit codes:
+        0  the scan ran (and nothing reached --fail-on)
+        1  a check reached the --fail-on level
+        2  the scan could not run, for example the path does not exist
+    """
+    if fmt == "json":
+        # stdout carries the JSON document and nothing else.
+        previous = console.stderr
+        console.stderr = True
+        ctx.call_on_close(lambda: setattr(console, "stderr", previous))
     from air_blackbox.gateway_client import GatewayClient
     from air_blackbox.compliance.engine import run_all_checks
     std_label = {"eu": "EU AI Act", "us": "US State Laws", "all": "EU + US Jurisdictions"}[standard]
@@ -179,7 +207,7 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
             src = "gateway" if status.reachable else "trust layer records"
         console.print(f"  [green]●[/] [bold]{status.total_runs:,}[/] logged events from {src} ({', '.join(status.models_observed[:3])})")
     else:
-        console.print(f"  [yellow]●[/] No traffic data found")
+        console.print("  [yellow]●[/] No traffic data found")
     console.print(f"  [dim]Scanning: {scan}[/]\n")
     articles, detected_frameworks, rec_pkg, crosswalk_hint = run_all_checks(status, scan, standard=standard)
     from air_blackbox.compliance.engine import GATEWAY_HINT_JS, _is_js_only
@@ -353,7 +381,7 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
             # Only run AI model if we have actual code to analyze
             if files_included == 0 or not merged_code.strip():
                 if verbose:
-                    console.print(f"  [dim]No Python files found for AI analysis - skipping model[/]")
+                    console.print("  [dim]No Python files found for AI analysis - skipping model[/]")
                 result = {"available": False, "findings": [], "model": model, "error": None}
             else:
                 if verbose:
@@ -413,14 +441,14 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
                 console.print(f"  [green]●[/] AI model found [bold]{len(deep_findings)}[/] finding(s) using [bold]{model}[/]")
                 if overrides > 0:
                     console.print(f"  [green]●[/] Smart reconciliation: [bold]{overrides}[/] model verdict(s) corrected by rule-based evidence")
-                console.print(f"  [green]●[/] Hybrid mode: rule-based + AI analysis merged\n")
+                console.print("  [green]●[/] Hybrid mode: rule-based + AI analysis merged\n")
             elif result.get("error"):
                 console.print(f"  [yellow]●[/] AI model: {result['error']}")
-                console.print(f"  [dim]Falling back to regex-only scan[/]\n")
+                console.print("  [dim]Falling back to regex-only scan[/]\n")
         else:
             if verbose:
-                console.print(f"  [dim]AI model not available - using regex-only scan[/]")
-                console.print(f"  [dim]Optional: install the local model - https://github.com/airblackbox/airblackbox/tree/main/model[/]\n")
+                console.print("  [dim]AI model not available - using regex-only scan[/]")
+                console.print("  [dim]Optional: install the local model - https://github.com/airblackbox/airblackbox/tree/main/model[/]\n")
 
     # Save to compliance history
     if not no_save:
@@ -454,6 +482,7 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
                 } for f in deep_findings],
             })
         click.echo(json.dumps(output_data, indent=2))
+        _exit_on(articles, fail_on)
         return
     for article in articles:
         table = Table(title=f"Article {article['number']} - {article['title']}",
@@ -469,9 +498,9 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
             tier = check.get("tier", "static")
             tier_label = "[green]STATIC[/]" if tier == "static" else "[blue]RUNTIME[/]"
             db = {"auto": "[green]AUTO[/]", "hybrid": "[yellow]HYBRID[/]", "manual": "[red]MANUAL[/]"}.get(check.get("detection", ""), "")
-            ev = check["evidence"]
+            ev = escape(check["evidence"])  # may quote code such as items[0]
             if verbose and check.get("fix_hint"):
-                ev += f"\n[dim italic]Fix: {check['fix_hint']}[/]"
+                ev += f"\n[dim italic]Fix: {escape(check['fix_hint'])}[/]"
             row = [check["name"], tier_label, si]
             if verbose:
                 row.append(db)
@@ -495,9 +524,9 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
             deep_table.add_column("Evidence", width=40)
             for f in deep_findings:
                 si = {"pass": "[bold green]✅ PASS[/]", "warn": "[bold yellow]⚠️  WARN[/]", "fail": "[bold red]❌ FAIL[/]"}.get(f.get("status", "warn"))
-                ev = f.get("evidence", "")
+                ev = escape(f.get("evidence", ""))
                 if f.get("fix_hint"):
-                    ev += f"\n[dim italic]Fix: {f['fix_hint']}[/]"
+                    ev += f"\n[dim italic]Fix: {escape(f['fix_hint'])}[/]"
                 deep_table.add_row(f"Art {f.get('article', '?')}", f.get("name", ""), si, ev)
             console.print(deep_table)
             console.print("[dim]  Note: AI model assessed a code sample (max 48KB). Rule-based checks above are more accurate.[/]")
@@ -526,7 +555,7 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
         if js_only:
             parts += "\n\n  [dim]Unlock runtime checks: route model calls through the AIR gateway (see fix hints)[/]"
         else:
-            parts += f"\n\n  [dim]Unlock runtime checks: pip install {rec_pkg}[/]"
+            parts += f"\n\n  [dim]Unlock runtime checks: pip install {escape(quoted(rec_pkg))}[/]"
     if verbose:
         auto = sum(1 for a in articles for c in a["checks"] if c.get("detection") == "auto")
         hybrid = sum(1 for a in articles for c in a["checks"] if c.get("detection") == "hybrid")
@@ -543,10 +572,10 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
         for fw in detected_frameworks:
             pkg = TRUST_LAYER_MAP.get(fw, None)
             if pkg:
-                rec_lines.append(f"  pip install {pkg}")
+                rec_lines.append(escape(f"  pip install {quoted(pkg)}"))
         if rec_lines:
             console.print(f"\n[bold yellow]Detected frameworks:[/] {', '.join(detected_frameworks)}")
-            console.print("[dim]Add trust layers for runtime compliance:[/]")
+            console.print("[dim]Add trust layers for runtime compliance (then attach them in code):[/]")
             for line in rec_lines:
                 console.print(f"[bold green]{line}[/]")
         else:
@@ -556,11 +585,8 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
     elif js_only:
         console.print(f"\n[dim]For runtime compliance: {GATEWAY_HINT_JS}[/]")
     else:
-        console.print(f"\n[dim]Add a trust layer for runtime compliance: pip install {rec_pkg}[/]")
-    if not js_only:
-        console.print(f"[dim]All 10 trust layer packages: https://airblackbox.ai[/]\n")
-    else:
-        console.print()
+        console.print(f"\n[dim]Add a trust layer for runtime compliance: pip install {escape(quoted(rec_pkg))}[/]")
+    console.print()
 
     # --- Crosswalk teaser ---
     if crosswalk_hint:
@@ -588,6 +614,15 @@ def comply(gateway, scan, runs_dir, fmt, verbose, deep, no_llm, model, model_ser
         )
     except Exception:
         pass  # Telemetry should never break the tool
+
+    _exit_on(articles, fail_on)
+
+
+def _exit_on(articles, fail_on: str) -> None:
+    """Exit 1 if any rule-based check reached the --fail-on level."""
+    bad = {"never": (), "fail": ("fail",), "warn": ("fail", "warn")}[fail_on]
+    if any(c["status"] in bad for a in articles for c in a["checks"]):
+        raise SystemExit(1)
 
 
 def _is_machine_discover_format(fmt: str) -> bool:
@@ -880,9 +915,14 @@ def discover(gateway, runs_dir, approved, fmt, output, scan_path, ai_libraries, 
 @click.option("--last", default=10, help="Show last N runs")
 @click.option("--verify", is_flag=True, help="Verify HMAC audit chain")
 def replay(gateway, runs_dir, episode, last, verify):
-    """Reconstruct AI incidents from the audit chain."""
-    import os
+    """Reconstruct AI incidents from the audit chain.
 
+    \b
+    Exit codes with --verify:
+        0  the chain is intact
+        1  the chain is broken, or a record file cannot be read
+        2  there is nothing to verify: no records, or none with a chain hash
+    """
     from air_blackbox.replay.engine import ReplayEngine
 
     console.print("\n[bold blue]AIR Blackbox[/] - Incident Replay\n")
@@ -893,25 +933,30 @@ def replay(gateway, runs_dir, episode, last, verify):
 
     if count == 0:
         console.print("[yellow]No audit records found.[/] Run 'air-blackbox demo' or route traffic through gateway.\n")
+        if verify:
+            raise SystemExit(1 if engine.unreadable else 2)
         return
 
     # Verify chain if requested
     if verify:
         console.print("[bold]Verifying HMAC audit chain...[/]\n")
-        _keyfile = os.path.join(runs_dir or "./runs", ".air-signing-key")
-
-        if not os.environ.get("TRUST_SIGNING_KEY") and not os.path.isfile(_keyfile):
-            console.print(
-                "  [dim]TRUST_SIGNING_KEY not set and no .air-signing-key found - "
-                "verifying with the built-in default key.[/]"
-            )
-            console.print(
-                "  [dim]If the chain was signed with your own key, "
-                "set TRUST_SIGNING_KEY first.[/]\n"
-            )
-
         result = engine.verify_chain()
 
+        if result.key_source == "default":
+            console.print(
+                "  [yellow]Using the built-in development key, which is public: anyone can "
+                "re-sign records made with it.[/]"
+            )
+            console.print(
+                "  [dim]Set TRUST_SIGNING_KEY to your own secret, before recording and when "
+                "verifying.[/]\n"
+            )
+
+        if engine.unreadable:
+            console.print(f"  [red]❌ {len(engine.unreadable)} record file(s) cannot be read:[/]")
+            for name in engine.unreadable[:5]:
+                console.print(f"  [red]   {name}[/]")
+            console.print()
 
         if result.intact and result.records_with_hash == 0:
             console.print(
@@ -922,13 +967,9 @@ def replay(gateway, runs_dir, episode, last, verify):
                 "  [yellow]Records written without a trust layer cannot be "
                 "verified for tampering.[/]\n"
             )
-        elif result.intact:
-            console.print(
-                f"  [green]✅ CHAIN INTACT[/] - "
-                f"{result.verified_records:,} records verified. "
-                "No tampering detected.\n"
-            )
-        else:
+            raise SystemExit(1 if engine.unreadable else 2)
+
+        if not result.intact:
             console.print(
                 f"  [red]❌ CHAIN BROKEN[/] at record "
                 f"{result.first_break_at} (run: {result.first_break_run_id})"
@@ -937,7 +978,31 @@ def replay(gateway, runs_dir, episode, last, verify):
                 f"  [red]{result.verified_records:,} of "
                 f"{result.total_records:,} records verified before break.[/]\n"
             )
+            if result.chain_starts > 1:
+                console.print(
+                    f"  [yellow]{result.chain_starts} separate chains start in this directory, each "
+                    "signed with your key.[/]"
+                )
+                console.print(
+                    "  [yellow]Trust layers up to 1.18.0 started a new chain every time the agent "
+                    "ran, which looks like this. It does not rule out tampering. Record into a new "
+                    "runs directory from now on.[/]\n"
+                )
+            raise SystemExit(1)
 
+        console.print(
+            f"  [green]✅ CHAIN INTACT[/] - "
+            f"{result.verified_records:,} records verified. "
+            "No tampering detected.\n"
+        )
+        outside = result.total_records - result.records_with_hash
+        if outside:
+            console.print(
+                f"  [yellow]⚠ {outside:,} other record(s) carry no chain hash and were not "
+                "verified.[/]\n"
+            )
+        if engine.unreadable:
+            raise SystemExit(1)
         return
 
     # Detail view for single episode
@@ -945,7 +1010,7 @@ def replay(gateway, runs_dir, episode, last, verify):
         rec = engine.get_run(episode)
         if not rec:
             console.print(f"[red]Run '{episode}' not found.[/] Use 'air-blackbox replay' to see all runs.\n")
-            return
+            raise SystemExit(1)
         console.print(f"  [bold]Run Detail: {rec.run_id}[/]\n")
         console.print(f"  Model:     {rec.model}")
         console.print(f"  Provider:  {rec.provider}")
@@ -1052,6 +1117,8 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
         from air_blackbox.export.air_evidence import export_air_evidence
 
         rdir = runs_dir or "./runs"
+        if output:
+            _os.makedirs(_os.path.dirname(output) or ".", exist_ok=True)
         tsa = [u.strip() for u in
                _os.environ.get("AIR_TSA_URLS", "").split(",") if u.strip()]
         rekor = _os.environ.get("AIR_REKOR_SERVER", "").strip() or (
@@ -1107,12 +1174,13 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
     if fmt == "evidence":
         import os as _os
         from air_blackbox.export.evidence_bundle import generate_evidence_zip
+        from air_blackbox.trust.chain import DEFAULT_SIGNING_KEY, resolve_signing_key
         from air_blackbox.replay.engine import ReplayEngine
         from air_blackbox.compliance.engine import run_all_checks
         from air_blackbox.gateway_client import GatewayClient
 
-        key = signing_key or _os.environ.get("TRUST_SIGNING_KEY", "air-blackbox-default")
         rdir = runs_dir or "./runs"
+        key = resolve_signing_key(rdir, signing_key)
 
         engine = ReplayEngine(runs_dir=rdir)
         engine.load()
@@ -1122,15 +1190,22 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
         _ra = run_all_checks(client.get_status(), scan)
         scan_results = _ra[0] if isinstance(_ra, tuple) else _ra
 
+        # -o names the ZIP itself, or a directory to put it in.
+        to_file = bool(output) and output.endswith(".zip") and not _os.path.isdir(output)
+        out_dir = (_os.path.dirname(output) or ".") if to_file else (output or ".")
+        _os.makedirs(out_dir, exist_ok=True)
         zip_path = generate_evidence_zip(
             chain_entries=records,
             scan_results=scan_results,
             signing_key=key,
-            output_dir=output or ".",
+            output_dir=out_dir,
         )
+        if to_file:
+            _os.replace(zip_path, output)
+            zip_path = output
 
         console.print(f"  [bold]Audit records:[/]  {len(records)}")
-        console.print(f"  [bold]Signing key:[/]    {'(default)' if key == 'air-blackbox-default' else '(custom)'}")
+        console.print(f"  [bold]Signing key:[/]    {'(default)' if key == DEFAULT_SIGNING_KEY else '(custom)'}")
         console.print()
         console.print(Panel(
             f"Self-verifying bundle written to [bold]{zip_path}[/]\n\n"
@@ -1149,7 +1224,8 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
         return
 
     with console.status("[bold green]Generating evidence bundle..."):
-        bundle = generate_evidence_bundle(gateway_url=gateway, runs_dir=runs_dir, scan_path=scan)
+        bundle = generate_evidence_bundle(gateway_url=gateway, runs_dir=runs_dir, scan_path=scan,
+                                          signing_key=signing_key)
 
     summary = bundle.get("compliance", {}).get("summary", {})
     trail   = bundle.get("audit_trail", {})
@@ -1159,10 +1235,17 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
     warnings = summary.get("warnings", 0)
     failing  = summary.get("failing",  0)
 
+    if not chain.get("intact"):
+        chain_label = "[red]BROKEN - run air-blackbox replay --verify[/]"
+    elif chain.get("records_with_hash"):
+        chain_label = "[green]INTACT[/]"
+    else:
+        chain_label = "[yellow]Nothing to verify (no chained records)[/]"
+
     console.print(f"  [bold]Compliance:[/]   {passing} passing · {warnings} warnings · {failing} failing")
     console.print(f"  [bold]AI-BOM:[/]        {len(bundle.get('aibom', {}).get('components', []))} components")
     console.print(f"  [bold]Audit trail:[/]   {trail.get('total_records', 0)} records")
-    console.print(f"  [bold]Chain:[/]         {'[green]INTACT[/]' if chain.get('intact') else '[yellow]No signing key set[/]'}")
+    console.print(f"  [bold]Chain:[/]         {chain_label}")
     console.print()
 
     if fmt == "pdf":
@@ -1171,7 +1254,7 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
             console.print("[red]PDF reports need the pdf extra.[/] Run: [bold]pip install \"air-blackbox\\[pdf]\"[/]")
             raise SystemExit(1)
 
-        out_path = output or f"AIR_Blackbox_Compliance_Report_{datetime.utcnow().strftime('%Y%m%d')}.pdf"
+        out_path = output or f"AIR_Blackbox_Compliance_Report_{utcnow().strftime('%Y%m%d')}.pdf"
         with console.status("[bold green]Rendering PDF report..."):
             generate_pdf(bundle, out_path)
 
@@ -1184,7 +1267,7 @@ def export(gateway, runs_dir, scan, time_range, fmt, signing_key, no_anchor,
         ))
     else:
         # Default: JSON evidence bundle
-        out_path = output or f"air-blackbox-evidence-{datetime.utcnow().strftime('%Y%m%d')}.json"
+        out_path = output or f"air-blackbox-evidence-{utcnow().strftime('%Y%m%d')}.json"
         with open(out_path, "w") as f:
             jsonlib.dump(bundle, f, indent=2)
 
@@ -1236,9 +1319,9 @@ def demo(output):
     console.print(f"  [green]✓[/] Models: {', '.join(result['models'])}")
     console.print(f"  [green]✓[/] Providers: {', '.join(result['providers'])}")
     console.print(f"  [green]✓[/] Total tokens: {result['total_tokens']:,}")
-    console.print(f"  [green]✓[/] Generated RISK_ASSESSMENT.md template")
-    console.print(f"  [green]✓[/] Generated DATA_GOVERNANCE.md template")
-    console.print(f"  [green]✓[/] Generated sample_agent.py (with good + bad patterns)")
+    console.print("  [green]✓[/] Generated RISK_ASSESSMENT.md template")
+    console.print("  [green]✓[/] Generated DATA_GOVERNANCE.md template")
+    console.print("  [green]✓[/] Generated sample_agent.py (with good + bad patterns)")
     console.print()
 
     time.sleep(0.3)
@@ -1251,7 +1334,7 @@ def demo(output):
     if status.reachable:
         console.print(f"  [green]●[/] Gateway detected at {status.url}")
     else:
-        console.print(f"  [yellow]●[/] No gateway running (offline mode - using .air.json records)")
+        console.print("  [yellow]●[/] No gateway running (offline mode - using .air.json records)")
 
     console.print(f"  [green]●[/] [bold]{status.total_runs}[/] events loaded")
     console.print()
@@ -1342,7 +1425,11 @@ def validate(tool, arguments, content, allowlist):
         air-blackbox validate --tool=db_query --args='{"query":"SELECT * FROM users"}'
         air-blackbox validate --content="Here is the result..."
         air-blackbox validate --tool=web_search --allowlist=web_search,calculator
+
+    Exits 0 when the action may run and 1 when it is blocked.
     """
+    if not (tool or arguments or content):
+        raise click.UsageError("nothing to validate: pass --tool, --args or --content")
     from air_blackbox.validate import RuntimeValidator, ToolAllowlistRule
     import json as jsonlib
 
@@ -1386,6 +1473,8 @@ def validate(tool, arguments, content, allowlist):
     else:
         console.print(f"  [red]❌ BLOCKED[/] - action failed validation ({report.validated_in_ms}ms)")
     console.print(f"  [dim]Validation record: {report.action_id}.air.json[/]\n")
+    if not report.passed:
+        raise SystemExit(1)
 
 
 @main.command()
@@ -1407,8 +1496,7 @@ def history(path, compare, export_path, limit):
         air-blackbox history --path ./my-project
     """
     from air_blackbox.compliance.history import (
-        get_history, get_last_scan, get_scan_findings,
-        compare_scans, export_history,
+        get_history, compare_scans, export_history,
     )
     import json as jsonlib
 
@@ -1440,7 +1528,7 @@ def history(path, compare, export_path, limit):
         elif delta < 0:
             console.print(f"  [bold red]({delta}%)[/]")
         else:
-            console.print(f"  [dim](no change)[/]")
+            console.print("  [dim](no change)[/]")
         console.print()
 
         if diff["improved"]:
@@ -1517,7 +1605,7 @@ def history(path, compare, export_path, limit):
         else:
             console.print(f"\n  [bold]Trend:[/] {trend_str}  [dim](flat)[/]")
 
-    console.print(f"\n  [dim]Run with --compare to diff last two scans, or --export to save as JSON[/]\n")
+    console.print("\n  [dim]Run with --compare to diff last two scans, or --export to save as JSON[/]\n")
 
 
 @main.command()
@@ -1571,12 +1659,6 @@ def test(gateway, verbose):
 
     # ── Test 1: SDK imports ──────────────────────────────────────────
     def test_sdk_imports():
-        from air_blackbox.validate import RuntimeValidator, ToolAllowlistRule
-        from air_blackbox.validate import ContentPolicyRule, PiiOutputRule
-        from air_blackbox.compliance.engine import run_all_checks
-        from air_blackbox.gateway_client import GatewayClient, GatewayStatus
-        from air_blackbox.aibom.generator import generate_aibom
-        from air_blackbox.replay.engine import ReplayEngine
         return True, "All core modules imported successfully"
 
     console.print("[bold]SDK Tests[/]\n")
@@ -1651,7 +1733,7 @@ def test(gateway, verbose):
         from air_blackbox.validate import RuntimeValidator
         with tempfile.TemporaryDirectory() as tmpdir:
             v = RuntimeValidator(runs_dir=tmpdir)
-            report = v.validate({"tool_name": "test_tool", "arguments": {}})
+            v.validate({"tool_name": "test_tool", "arguments": {}})
             # Check that a .air.json file was written
             air_files = [f for f in os.listdir(tmpdir) if f.endswith(".air.json")]
             assert len(air_files) >= 1, "Should write at least 1 audit record"
@@ -1734,7 +1816,7 @@ def test(gateway, verbose):
     _run_test("Replay engine (load + stats)", test_replay_engine)
 
     # ── Code Scanner Tests ───────────────────────────────────────────
-    console.print(f"\n[bold]Code Scanner Tests[/]\n")
+    console.print("\n[bold]Code Scanner Tests[/]\n")
 
     def test_scanner_error_handling():
         """Verify scanner detects try/except around LLM calls."""
@@ -1895,7 +1977,7 @@ def test(gateway, verbose):
     _run_test("Scanner: skip deprecated directories", test_scanner_skip_deprecated)
 
     # ── Two-Tier Scoring Tests ───────────────────────────────────────
-    console.print(f"\n[bold]Two-Tier Scoring Tests[/]\n")
+    console.print("\n[bold]Two-Tier Scoring Tests[/]\n")
 
     def test_tier_labels():
         """Verify every check has a tier and gateway checks are labeled 'runtime'."""
@@ -1950,7 +2032,7 @@ def test(gateway, verbose):
     _run_test("Version consistency", test_version_consistency)
 
     # ── Gateway tests (optional) ─────────────────────────────────────
-    console.print(f"\n[bold]Gateway Tests[/]\n")
+    console.print("\n[bold]Gateway Tests[/]\n")
 
     def test_gateway_health():
         from air_blackbox.gateway_client import GatewayClient
@@ -2043,7 +2125,6 @@ def feedback(scan_id, article, false_positive, correction, code_file, interactiv
 
         air-blackbox feedback --interactive
     """
-    import os as _os
     from air_blackbox.feedback import accept_and_write
 
     console.print("\n[bold blue]AIR Blackbox[/] - Scanner Feedback\n")
@@ -2167,16 +2248,16 @@ def status():
             )
             models = [line for line in proc.stdout.split("\n") if "air-compliance" in line]
             if models:
-                console.print(f"\n  [green]Installed models:[/]")
+                console.print("\n  [green]Installed models:[/]")
                 for m in models:
                     console.print(f"    {m.strip()}")
             else:
-                console.print(f"\n  [yellow]No air-compliance model installed.[/]")
-                console.print(f"  [dim]Run 'air-blackbox setup' to install.[/]")
+                console.print("\n  [yellow]No air-compliance model installed.[/]")
+                console.print("  [dim]Run 'air-blackbox setup' to install.[/]")
         except Exception:
-            console.print(f"\n  [yellow]Could not query Ollama.[/]")
+            console.print("\n  [yellow]Could not query Ollama.[/]")
     else:
-        console.print(f"\n  [yellow]Ollama not installed.[/]")
+        console.print("\n  [yellow]Ollama not installed.[/]")
 
     console.print()
 
@@ -2279,7 +2360,7 @@ def retrain_run(training_data, output_dir, epochs, batch_size):
         result = do_retrain(config)
 
     if result.success:
-        console.print(f"  [green]Training complete![/]")
+        console.print("  [green]Training complete![/]")
         console.print(f"  Version: [bold]{result.version}[/]")
         console.print(f"  Loss: {result.training_loss:.4f}")
         console.print(f"  Accuracy: {result.eval_accuracy:.1%}")
@@ -2401,7 +2482,7 @@ def retrain_all(canonical, min_count):
     console.print(f"  [green]Accuracy: {retrain_result.eval_accuracy:.1%}[/], FP rate: {retrain_result.eval_false_positive_rate:.1%}")
 
     # Step 3: Publish.
-    console.print(f"\n[bold]Step 3/3:[/] Publishing to Ollama...")
+    console.print("\n[bold]Step 3/3:[/] Publishing to Ollama...")
 
     pub_result = publish_model(
         gguf_path=retrain_result.gguf_path,
@@ -2461,7 +2542,7 @@ def lake_export(runs_dir, output, full):
         from air_blackbox.lake import export_records
         import pyarrow  # noqa: F401
     except ImportError:
-        console.print("[red]pyarrow is required:[/] pip install air-blackbox[lake]\n")
+        console.print("[red]pyarrow is required:[/] pip install \"air-blackbox\\[lake]\"\n")
         raise SystemExit(1)
 
     console.print("\n[bold blue]AIR Blackbox[/] - Lake Export\n")
@@ -2488,12 +2569,15 @@ def lake_export(runs_dir, output, full):
 @click.option("--runs-dir", default="./runs", help="Used to find the gateway's .air-signing-key")
 @click.option("--signing-key", default=None, help="Explicit HMAC signing key")
 def lake_verify(lake_dir, runs_dir, signing_key):
-    """Verify the HMAC audit chain directly over the Parquet dataset."""
+    """Verify the HMAC audit chain directly over the Parquet dataset.
+
+    Exits 0 when intact, 1 when broken, 2 when no row carries a chain hash.
+    """
     try:
         from air_blackbox.lake import verify_lake
         import pyarrow  # noqa: F401
     except ImportError:
-        console.print("[red]pyarrow is required:[/] pip install air-blackbox[lake]\n")
+        console.print("[red]pyarrow is required:[/] pip install \"air-blackbox\\[lake]\"\n")
         raise SystemExit(1)
 
     console.print("\n[bold blue]AIR Blackbox[/] - Lake Verify\n")
@@ -2504,7 +2588,7 @@ def lake_verify(lake_dir, runs_dir, signing_key):
     if result.intact and chain.records_with_hash == 0:
         console.print(f"  [yellow]⚠  NO CHAIN HASHES[/] - {chain.total_records:,} rows loaded, but none carry a chain_hash.")
         console.print("  [yellow]  Records written without chaining cannot be verified for tampering.[/]\n")
-        return
+        raise SystemExit(2)
 
     if result.intact:
         console.print(f"  [green]✅ CHAIN INTACT[/] - {chain.verified_records:,} records verified in the lake. No tampering detected.\n")
@@ -2616,7 +2700,7 @@ def attest_create(paths, output):
 
     manifest = build_manifest(list(paths))
     save_manifest(manifest, output)
-    console.print(f"\n[bold blue]AIR Blackbox[/] - Config Attestation\n")
+    console.print("\n[bold blue]AIR Blackbox[/] - Config Attestation\n")
     console.print(f"  Files attested: {len(manifest['files'])}")
     console.print(f"  config_hash: [bold]{manifest['config_hash']}[/]")
     console.print(f"  Manifest: {output}\n")
@@ -2631,7 +2715,7 @@ def attest_check(manifest):
 
     m = load_manifest(manifest)
     drift = check_manifest(m)
-    console.print(f"\n[bold blue]AIR Blackbox[/] - Config Check\n")
+    console.print("\n[bold blue]AIR Blackbox[/] - Config Check\n")
     if not drift:
         console.print(f"  [green]✅ UNCHANGED[/] - all {len(m['files'])} files match the manifest ({m['config_hash'][:16]}...).\n")
         return

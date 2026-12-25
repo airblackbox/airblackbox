@@ -24,7 +24,7 @@ import hashlib
 import json
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from air_blackbox._time import utcnow
 from enum import Enum
 from typing import Optional, Any
 
@@ -224,7 +224,7 @@ class ActionReceipt:
         if not self.receipt_id:
             self.receipt_id = str(uuid.uuid4())
         if not self.created_at:
-            self.created_at = datetime.utcnow().isoformat() + "Z"
+            self.created_at = utcnow().isoformat() + "Z"
 
     @property
     def authorization_payload(self) -> bytes:

@@ -14,8 +14,8 @@ import json
 import logging
 import os
 from typing import Any, Dict, List, Optional
-from datetime import datetime
-from dataclasses import dataclass, field, asdict
+from air_blackbox._time import utcnow
+from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class ComplianceFeedback:
 
     def __post_init__(self):
         if not self.timestamp:
-            self.timestamp = datetime.utcnow().isoformat() + "Z"
+            self.timestamp = utcnow().isoformat() + "Z"
         if not self.feedback_id:
             raw = f"{self.scan_id}|{self.article}|{self.timestamp}"
             self.feedback_id = hashlib.sha256(raw.encode()).hexdigest()[:16]

@@ -120,7 +120,7 @@
       "name": "What AI frameworks does AIR Blackbox support?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "AIR Blackbox has trust layer integrations for LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. The compliance scanner works on any Python AI code regardless of framework. Each framework has a dedicated PyPI package (air-langchain-trust, air-crewai-trust, air-autogen-trust, air-openai-trust, air-rag-trust) that provides automatic audit trails and compliance hooks."
+        "text": "AIR Blackbox has trust layer integrations for LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. The compliance scanner works on any Python AI code regardless of framework. The trust layers ship in the air-blackbox package: install it with the framework's extra, for example pip install 'air-blackbox[langchain]'."
       }
     },
     {
@@ -494,7 +494,7 @@ client = OpenAI(
     </details>
     <details class="faq-item">
       <summary><h3>What frameworks does AIR Blackbox support?</h3></summary>
-      <p>AIR Blackbox has trust layer integrations for <strong>LangChain</strong> (<code>pip install air-langchain-trust</code>), <strong>CrewAI</strong> (<code>pip install air-crewai-trust</code>), <strong>AutoGen</strong> (<code>pip install air-autogen-trust</code>), <strong>OpenAI Agents SDK</strong> (<code>pip install air-openai-trust</code>), and <strong>RAG pipelines</strong> (<code>pip install air-rag-trust</code>). The compliance scanner works on any Python AI code regardless of framework. There's also an MCP server (<code>pip install air-blackbox-mcp</code>) for Claude Desktop and Cursor integration.</p>
+      <p>AIR Blackbox has trust layer integrations for <strong>LangChain</strong> (<code>pip install 'air-blackbox[langchain]'</code>), <strong>CrewAI</strong> (<code>pip install 'air-blackbox[crewai]'</code>), <strong>AutoGen</strong> (<code>pip install 'air-blackbox[autogen]'</code>), <strong>OpenAI Agents SDK</strong> (<code>pip install 'air-blackbox[openai]'</code>), and <strong>RAG pipelines</strong> (<code>pip install air-rag-trust</code>). The compliance scanner works on any Python AI code regardless of framework. There's also an MCP server (<code>pip install air-blackbox-mcp</code>) for Claude Desktop and Cursor integration.</p>
     </details>
     <details class="faq-item">
       <summary><h3>How does it compare to Credo AI, Holistic AI, or OneTrust?</h3></summary>

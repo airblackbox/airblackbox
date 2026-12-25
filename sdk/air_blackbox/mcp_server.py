@@ -43,7 +43,6 @@ from mcp.server.fastmcp import FastMCP
 
 from air_blackbox.gate.covenant import Covenant
 from air_blackbox.gate.receipt import (
-    HAS_MLDSA65 as _HAS_MLDSA,
     ActionReceipt,
     ReceiptSigner,
     hash_payload,
@@ -707,8 +706,6 @@ _signers: dict = {}
 # fingerprint is what an auditor pins with --expect-key; two code paths
 # computing it separately is how it silently stops matching.
 from air_blackbox.export.air_evidence import (          # noqa: E402
-    load_signing_key as _load_tenant_key,
-    persist_signing_key as _persist_tenant_key,
     signer_for as _signer_for_runs,
 )
 
@@ -860,7 +857,6 @@ def verify_receipts() -> str:
     Unlike verify_chain (which proves records were not altered, using the
     shared HMAC key), this proves WHO authorized each action using public-key
     signatures - anyone can verify with the public key, no secret needed."""
-    import json as _json
 
     tenant = _current_tenant()
     signer = _tenant_signer(tenant)
@@ -890,7 +886,6 @@ def verify_receipts() -> str:
 
 def _receipt_from_dict(d: dict) -> ActionReceipt:
     """Reconstruct an ActionReceipt from a stored record for verification."""
-    from air_blackbox.gate.receipt import ReceiptStatus
     r = ActionReceipt(
         receipt_id=d.get("receipt_id", ""),
         agent_id=d.get("agent_id", ""),

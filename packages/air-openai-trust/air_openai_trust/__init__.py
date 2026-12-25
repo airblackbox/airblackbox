@@ -117,7 +117,32 @@ class AuditChain:
         self._prev_hash = self.GENESIS
         self._lock = threading.Lock()
         self._record_count = 0
+        self._seq = 0
         os.makedirs(self.runs_dir, exist_ok=True)
+        self._resume()
+
+    def _resume(self) -> None:
+        """Continue the chain already in runs_dir. Starting a second one there
+        would make the whole directory fail verification."""
+        records = []
+        for name in os.listdir(self.runs_dir):
+            if not name.endswith(".air.json"):
+                continue
+            try:
+                with open(os.path.join(self.runs_dir, name), encoding="utf-8") as f:
+                    rec = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if isinstance(rec, dict) and rec.get("chain_hash"):
+                records.append(rec)
+        records.sort(key=lambda r: (r.get("chain_seq") or 0, r.get("timestamp") or ""))
+        for rec in records:
+            clean = {k: v for k, v in rec.items() if k != "chain_hash"}
+            self._prev_hash = hmac.new(
+                self._key, self._prev_hash + json.dumps(clean, sort_keys=True).encode("utf-8"),
+                hashlib.sha256).digest()
+            self._record_count += 1
+            self._seq = max(self._seq, int(rec.get("chain_seq") or 0))
 
     def write(self, record: dict) -> Optional[str]:
         """Write a record with chain_hash. Returns the hash or None on failure."""
@@ -126,6 +151,8 @@ class AuditChain:
                 record.setdefault("run_id", str(uuid.uuid4()))
                 record.setdefault("version", "1.0.0")
                 record.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+                record.pop("chain_hash", None)
+                record["chain_seq"] = self._seq + 1
 
                 record_bytes = json.dumps(record, sort_keys=True).encode("utf-8")
                 h = hmac.new(self._key, self._prev_hash + record_bytes, hashlib.sha256)
@@ -139,8 +166,10 @@ class AuditChain:
 
                 self._prev_hash = h.digest()
                 self._record_count += 1
+                self._seq += 1
                 return chain_hash
-            except Exception:
+            except Exception as exc:
+                logger.warning("Audit record was NOT written to %s: %s", self.runs_dir, exc)
                 return None  # Non-blocking
 
     @property
