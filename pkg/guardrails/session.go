@@ -92,9 +92,17 @@ func (m *Manager) RecordRequest(sessionID string, promptText string, toolNames [
 		}
 	}
 
-	// Track tool calls
+	// Track tool calls, bounded: forget calls not repeated for an hour once
+	// there are many distinct ones.
 	for _, tool := range toolNames {
 		s.ToolCalls[tool] = append(s.ToolCalls[tool], now)
+	}
+	if len(s.ToolCalls) > 1000 {
+		for tool, times := range s.ToolCalls {
+			if now.Sub(times[len(times)-1]) > time.Hour {
+				delete(s.ToolCalls, tool)
+			}
+		}
 	}
 }
 

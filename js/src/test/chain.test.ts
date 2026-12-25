@@ -141,3 +141,14 @@ e = ReplayEngine(runs_dir=${JSON.stringify(dir2)}); e.load(); v = e.verify_chain
 print(v.intact, v.verified_records)`).trim();
   assert.equal(again, "True 3");
 });
+
+test("a second record under one run_id does not replace the first", () => {
+  const dir = tmpdir();
+  const chain = new AuditChain(dir, KEY);
+  chain.write({ run_id: "a", step: 1 });
+  chain.write({ run_id: "a", step: 2 });
+  chain.write({ run_id: "b" });
+  const result = verifyChain(dir, KEY);
+  assert.equal(result.intact, true);
+  assert.equal(result.verified_records, 3);
+});

@@ -66,7 +66,7 @@ Send the file. Send the printed fingerprint by a different route. By default the
 The scanner stops nothing. To block actions, use one of:
 
 - **Gate:** checks each action against your covenant before it runs, and can wait for a person. Your code has to call it. See the [gate guide](guides/gate.md).
-- **Gateway guardrails:** set `GUARDRAILS_CONFIG` to a copy of [`guardrails.yaml`](../guardrails.yaml) for token, cost, loop and error limits. Test that a limit really blocks in your setup before relying on it.
+- **Gateway guardrails:** set `GUARDRAILS_CONFIG` to a copy of [`guardrails.yaml`](../guardrails.yaml) for token, cost, loop and error limits, and send an `X-Session-ID` header: only named sessions are blocked ([how](guides/gateway.md#limits-for-runaway-agents)). Test that a limit really blocks in your setup before relying on it.
 
 ## Data
 

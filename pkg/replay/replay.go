@@ -99,6 +99,10 @@ func Run(ctx context.Context, rec recorder.Record, opts Options) (Result, error)
 	if err != nil {
 		return result, fmt.Errorf("replay: read response: %w", err)
 	}
+	if resp.StatusCode != http.StatusOK {
+		// A refused request (bad key, rate limit) says nothing about drift.
+		return result, fmt.Errorf("replay: provider returned HTTP %d", resp.StatusCode)
+	}
 
 	// Parse replay response for tokens.
 	var replayParsed struct {

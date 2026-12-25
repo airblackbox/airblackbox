@@ -145,7 +145,10 @@ export class AuditChain {
     // was hashed, so any reader that re-serialises canonically recovers the
     // hashed bytes. Written to a temporary name and renamed, so a crash never
     // leaves a torn record behind.
-    const file = path.join(this.runsDir, `${record.run_id}.air.json`);
+    // A second record under one run_id gets its own file: replacing the first
+    // would delete a link of the chain.
+    let file = path.join(this.runsDir, `${record.run_id}.air.json`);
+    if (fs.existsSync(file)) file = path.join(this.runsDir, `${record.run_id}.${record.chain_seq}.air.json`);
     const tmp = `${file}.${process.pid}.tmp`;
     const existed = fs.existsSync(file);
     fs.writeFileSync(tmp, pythonJsonPretty(snapshot) + "\n");

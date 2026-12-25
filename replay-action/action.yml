@@ -60,7 +60,8 @@ runs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.22'
+        go-version-file: ${{ github.action_path }}/../go.mod
+        cache: false
 
     - name: Build replayctl
       shell: bash
@@ -79,15 +80,23 @@ runs:
         VAULT_ACCESS_KEY: ${{ inputs.vault-access-key }}
         VAULT_SECRET_KEY: ${{ inputs.vault-secret-key }}
         VAULT_BUCKET: ${{ inputs.vault-bucket }}
+        TRACES_DIR: ${{ inputs.traces-dir }}
+        LAST: ${{ inputs.last }}
       run: |
-        ARGS="batch ${{ inputs.traces-dir }}"
-
-        if [ "${{ inputs.last }}" != "0" ]; then
-          ARGS="$ARGS --last ${{ inputs.last }}"
+        ARGS=(batch "$TRACES_DIR")
+        if [ "$LAST" != "0" ]; then
+          ARGS+=(--last "$LAST")
         fi
 
-        # Always get JSON for parsing outputs.
-        ${{ github.action_path }}/../replayctl $ARGS --format json > replay-result.json 2>&1 || true
+        # Exit 1 means drift, which a later step reports. Anything else but 0
+        # means the replay did not happen, and that must not look like a pass.
+        CODE=0
+        "$GITHUB_ACTION_PATH/../replayctl" "${ARGS[@]}" --format json > replay-result.json || CODE=$?
+        if [ "$CODE" -gt 1 ] || ! jq -e '.replayed > 0' replay-result.json > /dev/null; then
+          cat replay-result.json
+          echo "::error::the traces could not be replayed"
+          exit 1
+        fi
 
         # Parse outputs from JSON.
         echo "total=$(jq -r '.total_traces' replay-result.json)" >> $GITHUB_OUTPUT
@@ -107,12 +116,12 @@ runs:
         if [ "${{ inputs.format }}" = "json" ]; then
           cat replay-result.json
         else
-          ${{ github.action_path }}/../replayctl $ARGS --format text || true
+          jq -r '"\(.replayed) of \(.total_traces) traces replayed, \(.drifted) drifted, mean similarity \(.mean_similarity)"' replay-result.json
         fi
 
     - name: Generate step summary
       shell: bash
-      if: always()
+      if: always() && steps.replay.outputs.total != ''
       run: |
         TOTAL="${{ steps.replay.outputs.total }}"
         REPLAYED="${{ steps.replay.outputs.replayed }}"
