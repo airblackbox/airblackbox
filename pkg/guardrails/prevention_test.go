@@ -369,8 +369,8 @@ func TestApprovalDisabled(t *testing.T) {
 	cfg := ApprovalConfig{Enabled: false}
 	v := &Violation{Rule: "token_budget", SessionID: "test", Message: "test"}
 	approved, _ := RequestApproval(context.Background(), cfg, v)
-	if !approved {
-		t.Fatal("disabled approval should allow")
+	if approved {
+		t.Fatal("disabled approval must not override the block")
 	}
 }
 
