@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Running an agent twice in one folder no longer looks like tampering.**
+  Every trust layer started a new chain on each run, so the second run made
+  `replay --verify` report CHAIN BROKEN on records nobody had touched. Trust
+  layers, the gate and `air-openai-trust` now continue the chain already there,
+  and several processes on one machine can share a folder. Folders that already
+  hold two chains cannot be merged without rewriting history: `replay --verify`
+  now names that cause, and a new folder starts clean.
+- A record with a `run_id` already in use no longer overwrites the earlier one.
+- A record that cannot be written is now logged instead of dropped silently.
+- `replay --verify` reports record files it cannot read. A corrupted newest
+  record used to go unnoticed.
+- Python writers, verifiers and exports all find the signing key the same way:
+  explicit key, `TRUST_SIGNING_KEY`, then the folder's `.air-signing-key`.
+  Exports ignored the key file, and called a broken chain "No signing key set".
+- The Claude Agent trust layer used a name it never imported.
+- `export --format evidence -o out.zip`, and exports into a new folder, crashed.
+- `air-blackbox demo` wrote records its own verifier rejected.
+- Install hints named packages that do not exist. They now say, for example,
+  `pip install "air-blackbox[langchain]"`.
+
+### Changed
+- **Exit codes now carry the result.** `replay --verify`: 0 intact, 1 broken or
+  unreadable, 2 nothing to verify. `validate`: 1 when blocked, 2 when given
+  nothing. `comply`: 2 when the path does not exist. `lake verify`: 2 when there
+  are no hashes. All of these used to exit 0, so a script that ignored the
+  output will now stop on a real problem.
+- `--format json` prints only JSON on stdout. The banner goes to stderr, and
+  only on a terminal.
+
+### Added
+- `comply --fail-on never|fail|warn` sets the exit code from the findings.
+- `docs/OPERATOR_GUIDE.md`, `docs/MODEL_CARD.md`, and guides for the gateway,
+  gate, AI inventory, Claude, lakehouse and sandbox, moved out of the README.
+- CI runs lint, and the Python suite on 3.10, 3.12 and 3.13. The gate stress
+  tests now run in the suite, and tests check that documented commands, flags
+  and links exist.
+
+### Removed
+- Documents inside `sdk/air_blackbox/` that described commands, accuracy figures
+  and red-team results that did not exist, and named Anthropic as the author.
+- `engine.py`, `code_scanner.py` and `sample_agent.py` in the repository root:
+  stale copies and a demo leftover.
+
 ## [1.18.0] - 2026-11-23
 
 The final release. The TypeScript SDK joins the Python one, the gateway
