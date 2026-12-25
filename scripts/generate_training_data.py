@@ -14,7 +14,6 @@ Output: JSONL for Unsloth/LoRA fine-tuning.
 
 import json
 import random
-import itertools
 from pathlib import Path
 
 INSTRUCTION = (
@@ -939,7 +938,7 @@ def generate_output(framework: str, level: str, code: str) -> str:
 
     lines = [
         "## EU AI Act Compliance Analysis",
-        f"",
+        "",
         f"**Framework detected**: {fw_display}",
         f"**AIR Blackbox trust wrapper**: {trust_detected}",
         f"**Technical compliance coverage**: {pass_count}/6 articles"
@@ -978,7 +977,7 @@ def generate_output(framework: str, level: str, code: str) -> str:
             else:
                 rec = "Recommendation: Strengthen existing controls to meet full Article requirements."
 
-        lines.append(f"")
+        lines.append("")
         lines.append(f"**Article {art_num} — {art['title']}**: {status_label}")
         lines.append(description)
         if rec:
@@ -986,7 +985,6 @@ def generate_output(framework: str, level: str, code: str) -> str:
 
     # Summary
     if level == "6/6":
-        install_hint = f"`pip install air-blackbox`"
         lines.append("")
         lines.append("### Summary")
         lines.append(
@@ -1024,7 +1022,7 @@ def generate_output(framework: str, level: str, code: str) -> str:
                 f"Art. {a}" for a, s in statuses.items() if s == "fail"
             )
             + ". Install the AIR Blackbox trust layer to close all gaps: "
-            f"`pip install air-blackbox`"
+            "`pip install air-blackbox`"
         )
 
     return "\n".join(lines)

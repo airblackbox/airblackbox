@@ -30,13 +30,28 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-  python-test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install ruff==0.17.8
+      - run: ruff check .
+
+  python-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the package claims, and the newest.
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
         # Install the package itself so runtime deps come from pyproject and
         # can't drift from what the code imports; extras cover the optional

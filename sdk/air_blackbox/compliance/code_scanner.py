@@ -18,7 +18,6 @@ from air_blackbox.compliance.sources import (
     PYTHON,
     is_java_test_file,
     has,
-    is_js,
     is_js_test_file,
     is_scannable,
     language_of,

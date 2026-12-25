@@ -23,7 +23,7 @@ import time
 import uuid
 import os
 import re
-from datetime import datetime
+from air_blackbox._time import utcnow
 from typing import Any, Dict, List, Optional
 
 try:
@@ -90,7 +90,7 @@ class AirSpan:
         record = {
             "version": "1.0.0",
             "run_id": self.span_id,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": self._infer_type(),
             "operation": self.operation_name,
             "duration_ms": self.duration_ms,
@@ -140,7 +140,7 @@ class AirSpan:
                 self.pii_alerts.append({
                     "type": pii_type,
                     "count": len(matches),
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
 
     def _scan_injection(self, text: str) -> None:
@@ -149,7 +149,7 @@ class AirSpan:
             if re.search(pattern, text_lower):
                 self.injection_alerts.append({
                     "pattern": pattern,
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
 
 
@@ -237,7 +237,7 @@ class AirHaystackTracer(Tracer):
         try:
             if not hasattr(self, '_chain'):
                 from air_blackbox.trust.chain import AuditChain
-                self._chain = AuditChain(runs_dir=self.runs_dir)
+                self._chain = AuditChain(runs_dir=self.runs_dir, resume=True)
             self._chain.write(record)
         except Exception:
             # Fallback: write without chain hash

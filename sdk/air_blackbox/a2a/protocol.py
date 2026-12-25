@@ -8,7 +8,7 @@ import hashlib
 import hmac
 import json
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from air_blackbox._time import utcnow
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
@@ -248,7 +248,7 @@ class A2AComplianceGate:
 
         # Log verification
         self.verification_log.append({
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "peer_id": peer_card.agent_id,
             "verified": verified,
             "score": score,
@@ -271,7 +271,7 @@ class A2AComplianceGate:
             Dictionary containing signed handshake record.
         """
         handshake_id = str(uuid4())
-        timestamp = datetime.utcnow().isoformat()
+        timestamp = utcnow().isoformat()
 
         handshake_data = {
             "handshake_id": handshake_id,
@@ -383,7 +383,7 @@ def generate_compliance_card(
         injection_protection=injection_protection,
         compliance_checks=compliance_checks,
         gdpr_checks=gdpr_checks,
-        last_verified=datetime.utcnow().isoformat(),
+        last_verified=utcnow().isoformat(),
         signing_key_fingerprint=signing_key_fp,
         capabilities=capabilities,
     )
@@ -426,7 +426,7 @@ def verify_a2a_communication(
                 "agent_1_name": agent_1.agent_name,
                 "agent_2_id": agent_2.agent_id,
                 "agent_2_name": agent_2.agent_name,
-                "verification_timestamp": datetime.utcnow().isoformat(),
+                "verification_timestamp": utcnow().isoformat(),
                 "compliance_score": result.score,
             }
 

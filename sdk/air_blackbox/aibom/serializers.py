@@ -3,7 +3,7 @@
 import hashlib
 import re
 import uuid
-from datetime import datetime
+from air_blackbox._time import utcnow
 from typing import Any, Optional
 
 from air_blackbox.aibom.models import (
@@ -528,5 +528,5 @@ def _short_hash(value: str) -> str:
 def _timestamp(meta: dict) -> str:
     return (
         meta.get("timestamp")
-        or datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+        or utcnow().replace(microsecond=0).isoformat() + "Z"
     )

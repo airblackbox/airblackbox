@@ -4,14 +4,12 @@ The contract: equivalent code gets the same result in every language, and
 Python results are exactly what they were before other languages existed.
 """
 
-import json
 import os
 import re
 import sys
 
 import pytest
 
-from air_blackbox.compliance import sources
 from air_blackbox.compliance.code_scanner import (
     _find_python_files,
     _find_source_files,
@@ -259,7 +257,7 @@ def test_mixed_project_recommends_the_python_trust_layer(tmp_path):
                       "agents/crew.py": "from crewai import Crew\n"})
     _results, frameworks, rec_pkg, _ = run_all_checks(GatewayStatus(), str(tmp_path), standard="eu")
     assert frameworks == ["Vercel AI SDK", "crewai"]
-    assert rec_pkg == "air-crewai-trust"
+    assert rec_pkg == "air-blackbox[crewai]"
 
 
 def test_cli_comply_on_a_typescript_project(tmp_path):

@@ -95,6 +95,18 @@ air_blackbox = ["export/mappings/*.json", "gate/examples/*.yaml",
 [tool.setuptools.package-dir]
 "" = "sdk"
 
+[tool.pytest.ini_options]
+testpaths = ["tests", "sdk/tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["training", "docs", "*.ipynb"]
+
+[tool.ruff.lint]
+# Mistakes, not style: syntax errors, undefined names, unused imports and variables.
+select = ["E9", "F"]
+
 [tool.uv]
 # The lockfile is for development only: CI, the release workflow and the
 # Docker images install with pip and resolve fresh. Two settings keep it on

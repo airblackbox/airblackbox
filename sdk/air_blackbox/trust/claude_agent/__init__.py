@@ -32,12 +32,11 @@ Full setup:
 import json
 import os
 import re
-import time
 import uuid
-from datetime import datetime
-from typing import Any, Optional
+from air_blackbox._time import utcnow
 
 # ── PII patterns (canonical + IBAN extension for EU) ──
+from air_blackbox.trust.chain import AuditChain
 from air_blackbox.gate.runtime import PII_PATTERN_STRINGS as _PII_PATTERNS_BASE
 
 _PII_PATTERNS = _PII_PATTERNS_BASE + [
@@ -108,7 +107,7 @@ def _scan_pii(text: str) -> list[dict]:
             alerts.append({
                 'type': pii_type,
                 'count': len(matches),
-                'timestamp': datetime.utcnow().isoformat() + 'Z',
+                'timestamp': utcnow().isoformat() + 'Z',
             })
     return alerts
 
@@ -123,19 +122,18 @@ def _scan_injection(text: str) -> tuple[list[dict], float]:
             alerts.append({
                 'pattern': pattern,
                 'weight': weight,
-                'timestamp': datetime.utcnow().isoformat() + 'Z',
+                'timestamp': utcnow().isoformat() + 'Z',
             })
             max_score = max(max_score, weight)
     return alerts, max_score
 
 
-def _get_chain(runs_dir: str) -> 'AuditChain':
+def _get_chain(runs_dir: str) -> AuditChain:
     """Get or create the shared AuditChain for this runs_dir."""
     if not hasattr(_get_chain, '_chains'):
         _get_chain._chains = {}
     if runs_dir not in _get_chain._chains:
-        from air_blackbox.trust.chain import AuditChain
-        _get_chain._chains[runs_dir] = AuditChain(runs_dir=runs_dir)
+        _get_chain._chains[runs_dir] = AuditChain(runs_dir=runs_dir, resume=True)
     return _get_chain._chains[runs_dir]
 
 
@@ -204,7 +202,7 @@ def _make_pre_tool_hook(
             'run_id': str(uuid.uuid4()),
             'trace_id': (tool_use_id or uuid.uuid4().hex)[:16],
             'session_id': session_id,
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': utcnow().isoformat() + 'Z',
             'type': 'pre_tool_call',
             'tool_name': tool_name,
             'risk_level': risk_level,
@@ -266,7 +264,7 @@ def _make_post_tool_hook(runs_dir: str = './runs'):
             'run_id': str(uuid.uuid4()),
             'trace_id': (tool_use_id or uuid.uuid4().hex)[:16],
             'session_id': session_id,
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': utcnow().isoformat() + 'Z',
             'type': 'tool_call',
             'tool_name': tool_name,
             'risk_level': _classify_risk(tool_name),
@@ -291,7 +289,7 @@ def _make_post_tool_failure_hook(runs_dir: str = './runs'):
             'run_id': str(uuid.uuid4()),
             'trace_id': (tool_use_id or uuid.uuid4().hex)[:16],
             'session_id': session_id,
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': utcnow().isoformat() + 'Z',
             'type': 'tool_error',
             'tool_name': tool_name,
             'risk_level': _classify_risk(tool_name),
@@ -314,7 +312,7 @@ def _make_stop_hook(runs_dir: str = './runs'):
             'version': '1.0.0',
             'run_id': str(uuid.uuid4()),
             'session_id': session_id,
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': utcnow().isoformat() + 'Z',
             'type': 'session_end',
             'status': 'completed',
             'framework': 'claude_agent_sdk',
@@ -437,7 +435,7 @@ def air_permission_handler(
         record = {
             'version': '1.0.0',
             'run_id': str(uuid.uuid4()),
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': utcnow().isoformat() + 'Z',
             'type': 'permission_decision',
             'tool_name': tool_name,
             'risk_level': risk,
@@ -558,5 +556,5 @@ def attach_trust(agent_options, gateway_url="http://localhost:8080"):
                 existing = agent_options.hooks.get(event, [])
                 agent_options.hooks[event] = existing + matchers
 
-    print(f"[AIR] Claude Agent SDK trust layer attached. Events → ./runs")
+    print("[AIR] Claude Agent SDK trust layer attached. Events → ./runs")
     return agent_options

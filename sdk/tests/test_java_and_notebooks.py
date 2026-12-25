@@ -15,7 +15,7 @@ from air_blackbox.compliance.code_scanner import (
     _jsdoc_above,
     scan_codebase,
 )
-from air_blackbox.compliance.engine import detect_frameworks, run_all_checks
+from air_blackbox.compliance.engine import run_all_checks
 from air_blackbox.compliance.sources import (
     Source,
     has,
@@ -95,7 +95,7 @@ def test_frameworks_and_bias_read_notebook_code_not_json(tmp_path):
         "from crewai import Crew",
         "def screen(applicant):\n    return applicant['gender'] == 'female' and applicant['years_experience'] > 2"])})
     results, frameworks, rec_pkg, _ = run_all_checks(GatewayStatus(), str(tmp_path), "all")
-    assert frameworks == ["crewai"] and rec_pkg == "air-crewai-trust"
+    assert frameworks == ["crewai"] and rec_pkg == "air-blackbox[crewai]"
     bias = [c for a in results if a.get("number") == "BIAS" for c in a["checks"]]
     assert any(c["name"] == "Gender term references" for c in bias)
 

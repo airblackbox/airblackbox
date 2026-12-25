@@ -5,11 +5,13 @@ so developers can experience AIR Blackbox without running Docker.
 This is the zero-config quickstart: `air-blackbox demo`
 """
 
-import json
 import os
+import secrets
 import uuid
-from datetime import datetime, timedelta
-from pathlib import Path
+from air_blackbox._time import utcnow
+from datetime import timedelta
+
+from air_blackbox.trust.chain import SIGNING_KEY_FILE, AuditChain
 
 
 SAMPLE_RUNS = [
@@ -36,6 +38,16 @@ SAMPLE_RUNS = [
 ]
 
 
+def _create_signing_key(runs_dir: str) -> None:
+    path = os.path.join(runs_dir, SIGNING_KEY_FILE)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+    with os.fdopen(fd, "w") as f:
+        f.write(secrets.token_hex(32))
+
+
 def generate_demo_data(output_dir: str = ".") -> dict:
     """Generate sample .air.json records and compliance docs.
 
@@ -44,8 +56,14 @@ def generate_demo_data(output_dir: str = ".") -> dict:
     runs_dir = os.path.join(output_dir, "runs")
     os.makedirs(runs_dir, exist_ok=True)
 
+    # Chained like real traffic, so `replay --verify` and `export` work on
+    # the demo. A directory with no records yet gets its own signing key.
+    if not any(name.endswith(".air.json") for name in os.listdir(runs_dir)):
+        _create_signing_key(runs_dir)
+    chain = AuditChain(runs_dir=runs_dir, resume=True)
+
     created_files = []
-    now = datetime.utcnow()
+    now = utcnow()
 
     # Generate .air.json records
     for i, sample in enumerate(SAMPLE_RUNS):
@@ -69,10 +87,9 @@ def generate_demo_data(output_dir: str = ".") -> dict:
         if sample["tool_calls"]:
             record["tool_calls"] = sample["tool_calls"]
 
-        fpath = os.path.join(runs_dir, f"{run_id}.air.json")
-        with open(fpath, "w") as f:
-            json.dump(record, f, indent=2)
-        created_files.append(fpath)
+        if chain.write(record) is None:
+            raise OSError(f"could not write a sample record to {runs_dir}")
+        created_files.append(os.path.join(runs_dir, f"{run_id}.air.json"))
 
     # Generate RISK_ASSESSMENT.md template
     risk_path = os.path.join(output_dir, "RISK_ASSESSMENT.md")

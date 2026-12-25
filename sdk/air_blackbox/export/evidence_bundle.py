@@ -12,12 +12,12 @@ chain exactly as air_blackbox.trust.chain.AuditChain writes it.
 """
 
 import hashlib
-import hmac
 import json
 import logging
 import os
 import uuid
 import zipfile
+from air_blackbox._time import utcnow
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -59,7 +59,7 @@ def generate_evidence_zip(
     Returns:
         Absolute path to the generated ZIP.
     """
-    now = datetime.utcnow()
+    now = utcnow()
     ts = now.strftime("%Y%m%dT%H%M%S")
     zip_path = os.path.join(output_dir, f"air-evidence-{ts}.zip")
 
