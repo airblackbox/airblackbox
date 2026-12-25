@@ -20,6 +20,7 @@ try:
 except ImportError:
     REPORTLAB_OK = False
 
+from air_blackbox._time import utcnow
 from datetime import datetime
 
 NAVY  = "#0f172a"
@@ -121,7 +122,7 @@ def generate_pdf(bundle: dict, output_path: str = "AIR_Blackbox_Compliance_Repor
     articles = comp.get("results", [])
     audit    = bundle.get("audit_trail", {})
 
-    generated_at = meta.get("generated_at", datetime.utcnow().isoformat() + "Z")
+    generated_at = meta.get("generated_at", utcnow().isoformat() + "Z")
     try:
         date_str = datetime.fromisoformat(generated_at.replace("Z","")).strftime("%B %d, %Y %H:%M UTC")
     except Exception:
@@ -239,10 +240,10 @@ def generate_pdf(bundle: dict, output_path: str = "AIR_Blackbox_Compliance_Repor
     fix_rows = [
         [P("#",hdr_s), P("Fix",hdr_s), P("Article",hdr_s), P("Impact",hdr_s)],
         [P("1"), P("Set TRUST_SIGNING_KEY in .env"),         P("Art. 12"), P("Activates tamper-evident HMAC-SHA256 audit chain")],
-        [P("2"), P("pip install air-langchain-trust"),       P("Art. 15"), P("Runtime prompt injection scanning")],
+        [P("2"), P('pip install "air-blackbox[langchain]"'), P("Art. 15"), P("Runtime prompt injection scanning")],
         [P("3"), P("docker compose up"),                     P("Art. 14"), P("Gateway starts - kill switch active")],
         [P("4"), P("Set VAULT_ENDPOINT in .env"),            P("Art. 10"), P("Encrypted data vault configured")],
-        [P("5"), P("air-blackbox discover --generate-card"), P("Art. 11"), P("MODEL_CARD.md auto-generated")],
+        [P("5"), P("Write a MODEL_CARD.md"),              P("Art. 11"), P("Documents purpose, limits and performance")],
     ]
     ft = Table(fix_rows, colWidths=[0.3*inch, 2.15*inch, 0.8*inch, 3.75*inch])
     ft.setStyle(TableStyle([

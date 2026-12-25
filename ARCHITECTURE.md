@@ -171,8 +171,11 @@ There are two HMAC audit-chain implementations in this repository.
 
 ### Python `.air.json` chain
 
-`sdk/air_blackbox/trust/chain.py` maintains a thread-safe in-process HMAC
-chain. Each call to `AuditChain.write(record)`:
+`sdk/air_blackbox/trust/chain.py` writes an HMAC chain into a records folder.
+Trust layers, the recorder and the gate open it with `resume=True`: they
+continue the history already there, and a file lock lets several processes on
+one machine share it. A writer follows only records that link onto the head it
+last saw, so records deleted while it runs still show up as a break. Each call to `AuditChain.write(record)`:
 
 1. Ensures `run_id`, `version`, and `timestamp` exist.
 2. Computes `HMAC-SHA256(signing_key, previous_hash || json.dumps(record,
@@ -182,7 +185,9 @@ chain. Each call to `AuditChain.write(record)`:
 5. Advances the in-memory previous hash to the raw HMAC digest.
 
 The first previous hash is the literal bytes `b"genesis"`. The signing key is
-read from `TRUST_SIGNING_KEY` or falls back to `air-blackbox-default`.
+resolved by `resolve_signing_key()`, for writers and verifiers alike: an
+explicit key, `TRUST_SIGNING_KEY`, the `.air-signing-key` file beside the
+records, then the public development key `air-blackbox-default`.
 
 Tamper evidence comes from the dependency between consecutive records. If a
 record is modified, its recomputed HMAC no longer matches the stored
@@ -192,10 +197,8 @@ digest, later records fail as well.
 The standalone verifier embedded in self-verifying evidence bundles removes
 `chain_hash` before recomputing each record, matching the Python write path.
 The repository also has replay-chain verification in
-`sdk/air_blackbox/replay/engine.py`; that code loads records by timestamp and
-checks stored hashes, but it currently recomputes over the raw loaded record.
-For auditor-facing verification of exported ZIP evidence, use the bundled
-`verify.py` path described below.
+`sdk/air_blackbox/replay/engine.py`, which walks records in `chain_seq` order
+the same way and also reports record files it cannot read.
 
 ### Go gateway chain
 
@@ -244,8 +247,7 @@ AIR Blackbox currently has multiple evidence export formats.
 - An HMAC-SHA256 attestation over the bundle content, excluding the attestation
   field itself.
 
-The signing key comes from `TRUST_SIGNING_KEY` or falls back to `air-blackbox-default`.
-The `--signing-key` option is currently only applied in the `--format evidence` export path.
+The signing key is resolved as for the chain above; `--signing-key` overrides it.
 
 ### Python PDF report
 

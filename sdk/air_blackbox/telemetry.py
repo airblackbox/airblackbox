@@ -22,6 +22,7 @@ What NEVER gets sent:
     - Any personally identifiable information
 """
 
+from air_blackbox._time import utcnow
 import os
 import sys
 import uuid
@@ -66,7 +67,7 @@ def _get_anonymous_id() -> str:
         _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         _CONFIG_FILE.write_text(json.dumps({
             "anonymous_id": anon_id,
-            "created": __import__("datetime").datetime.utcnow().isoformat(),
+            "created": utcnow().isoformat(),
             "note": "Anonymous telemetry ID for AIR Blackbox. "
                     "Set AIR_BLACKBOX_TELEMETRY=off to disable."
         }, indent=2))

@@ -39,7 +39,6 @@ def validate_action(action_type: str, tool_name: str, risk_level: str = None) ->
         tool_name: name of the tool/function being called
         risk_level: optional override ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
     """
-    from air_blackbox.trust.chain import RiskClassification
 
     # Build action dict for validator
     action = {

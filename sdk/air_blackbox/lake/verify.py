@@ -15,11 +15,11 @@ query, a notebook - because verification needs only the rows and the key.
 """
 
 import json
-import os
 from dataclasses import dataclass, field
 from typing import Optional
 
 from air_blackbox.replay.engine import ChainVerification, verify_records
+from air_blackbox.trust.chain import resolve_signing_key
 
 # Flattened columns that must agree with the verified record_json payload.
 _CONSISTENCY_COLUMNS = (
@@ -41,27 +41,6 @@ class LakeVerification:
     @property
     def intact(self) -> bool:
         return self.chain.intact and not self.column_mismatches
-
-
-def _resolve_key(signing_key: Optional[str], runs_dir: Optional[str]) -> bytes:
-    """Same resolution order as the replay engine: explicit key, env var,
-    the gateway's generated keyfile, then the development default."""
-    if signing_key:
-        return signing_key.encode()
-    env = os.environ.get("TRUST_SIGNING_KEY")
-    if env:
-        return env.encode()
-    if runs_dir:
-        try:
-            with open(os.path.join(runs_dir, ".air-signing-key")) as f:
-                key = f.read().strip()
-                if key:
-                    return key.encode()
-        except OSError:
-            # The keyfile is an optional convenience source; fall through
-            # to the development default when it doesn't exist.
-            pass
-    return b"air-blackbox-default"
 
 
 def verify_lake(lake_dir: str, signing_key: Optional[str] = None,
@@ -105,6 +84,6 @@ def verify_lake(lake_dir: str, signing_key: Optional[str] = None,
                 "record_value": rec.get("chain_seq"),
             })
 
-    key = _resolve_key(signing_key, runs_dir)
+    key = resolve_signing_key(runs_dir, signing_key).encode()
     chain = verify_records(records, key)
     return LakeVerification(chain=chain, column_mismatches=mismatches)
