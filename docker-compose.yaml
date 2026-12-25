@@ -1,8 +1,11 @@
+# Every port is bound to this machine. The gateway has no login until
+# GATEWAY_KEY is set, and the vault holds prompts behind a default password,
+# so opening them to a network needs both changed first.
 services:
   gateway:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - LISTEN_ADDR=:8080
       - PROVIDER_URL=https://api.openai.com
@@ -35,8 +38,8 @@ services:
     image: ${VAULT_IMAGE:-pgsty/silo:RELEASE.2026-11-12T00-00-00Z}
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       - MINIO_ROOT_USER=minioadmin
       - MINIO_ROOT_PASSWORD=minioadmin
@@ -54,8 +57,8 @@ services:
       context: ./collector
       dockerfile: Dockerfile
     ports:
-      - "4317:4317"   # gRPC OTLP
-      - "4318:4318"   # HTTP OTLP
+      - "127.0.0.1:4317:4317"   # gRPC OTLP
+      - "127.0.0.1:4318:4318"   # HTTP OTLP
     volumes:
       - vault-data:/data/vault
     depends_on:
@@ -64,8 +67,8 @@ services:
   jaeger:
     image: jaegertracing/all-in-one:1.57
     ports:
-      - "16686:16686" # Jaeger UI
-      - "14250:14250" # gRPC
+      - "127.0.0.1:16686:16686" # Jaeger UI
+      - "127.0.0.1:14250:14250" # gRPC
     environment:
       - COLLECTOR_OTLP_ENABLED=true
 

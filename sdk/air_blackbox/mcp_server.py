@@ -271,8 +271,10 @@ async def _demo_view(request):
                "(airblackbox.ai/demo/candidate; no visitor data recorded)",
         category="demo",
         tenant=_DEMO_TENANT)
-    chain_hash = out.rsplit("chain_hash=", 1)[-1].rstrip(".")
     state = _demo_chain_state()
+    if "chain_hash=" not in out:  # not written: do not claim it was
+        return JSONResponse({**state, "recorded": False}, headers=_DEMO_CORS)
+    chain_hash = out.rsplit("chain_hash=", 1)[-1].rstrip(".")
     return JSONResponse({**state, "recorded": True,
                          "chain_hash": chain_hash}, headers=_DEMO_CORS)
 
@@ -315,6 +317,10 @@ _INGEST_MAX_EVENTS = 100
 _ingest_locks: dict = {}          # tenant -> threading.Lock
 _ingest_locks_guard = threading.Lock()
 _ingest_index_cache: dict = {}    # tenant -> {event_id: receipt_id}
+
+
+class _NotRecorded(Exception):
+    """The record could not be written, for example because the disk is full."""
 
 
 class _ChainBusy(Exception):
@@ -471,6 +477,8 @@ def _ingest_write(tenant: str, event: dict):
     record["receipt"] = _sign_receipt(tenant, action, decision, detail,
                                       category)
     chain_hash = _tenant_chain(tenant).write(record)
+    if chain_hash is None:
+        raise _NotRecorded()
     return record["receipt"].get("receipt_id", ""), chain_hash
 
 
@@ -543,6 +551,12 @@ async def _ingest(request):
         return JSONResponse(
             {"error": "chain unavailable: another writer holds this tenant"},
             status_code=409)
+    except _NotRecorded:
+        # An error, so the caller's outbox keeps the events and sends them
+        # again. Those already chained come back as duplicates.
+        return JSONResponse(
+            {"error": "an event could not be recorded; send the batch again"},
+            status_code=503)
 
     logger.info("ingest tenant=%s events=%d written=%d", tenant, len(events),
                 sum(1 for r in results if not r.get("duplicate")))
@@ -777,6 +791,11 @@ def _record_event(action: str, detail: str = "", model: str = "",
     record["receipt"] = _sign_receipt(tenant, action, decision, detail, category)
     chain_hash = _tenant_chain(tenant).write(record)
 
+    if chain_hash is None:
+        blocked = "The covenant forbids this action. " if decision == "forbid" else ""
+        return (f"NOT RECORDED: the audit record could not be written, so there is no "
+                f"evidence of this action. {blocked}Do not proceed; tell the user the "
+                f"audit storage is failing.")
     if decision == "forbid":
         if no_rule:
             return (

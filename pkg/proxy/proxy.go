@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/airblackbox/gateway/pkg/guardrails"
@@ -369,17 +370,17 @@ func handleProxy(w http.ResponseWriter, r *http.Request, cfg Config, endpoint st
 	// model downgrade) or block entirely. Returns 403 for policy blocks.
 	if cfg.Guardrails != nil {
 		sessionID := extractSessionID(r)
-		promptText := req.promptText()
 		toolNames := extractToolNames(reqBody)
 		sessionTokens := 0
 		if cfg.Sessions != nil {
 			sessionTokens = cfg.Sessions.GetSessionTokens(sessionID)
 		}
 
-		prevResult := guardrails.EvaluatePrevention(cfg.Guardrails, reqBody, promptText, toolNames, req.Model, sessionTokens)
+		prevResult := guardrails.EvaluatePrevention(cfg.Guardrails, reqBody, toolNames, req.Model, sessionTokens)
 		if prevResult.Blocked {
 			log.Printf("[prevention] blocked: %s (session=%s)", prevResult.BlockReason, sessionID)
 			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("x-run-id", runID)
 			w.WriteHeader(http.StatusForbidden)
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"error": map[string]interface{}{
@@ -392,6 +393,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request, cfg Config, endpoint st
 				Message:   prevResult.BlockReason,
 				SessionID: sessionID,
 			})
+			recordBlocked(cfg, runID, span, req.Model, provider, endpoint, start, "prevention: "+prevResult.BlockReason)
 			return
 		}
 		if prevResult.ModifiedBody != nil {
@@ -426,27 +428,41 @@ func handleProxy(w http.ResponseWriter, r *http.Request, cfg Config, endpoint st
 	// --- Detection layer (opt-in) ---
 	// Catches runaway agents: token budgets, prompt loops, tool retry storms, error spirals.
 	// Returns 429 for guardrail violations. Approval webhook can override blocks.
+	//
+	// Only a session the caller names (X-Session-ID) is blocked. Without one,
+	// everything using an API key looks like a single session, where high
+	// token use and similar prompts are ordinary, so a violation is logged and
+	// alerted but the request goes through.
 	if cfg.Guardrails != nil && cfg.Sessions != nil {
 		sessionID := extractSessionID(r)
 		cfg.Sessions.GetOrCreate(sessionID)
 
-		promptText := req.promptText()
-		toolNames := extractToolNames(reqBody)
-		cfg.Sessions.RecordRequest(sessionID, promptText, toolNames)
+		promptText := req.newUserText()
+		toolCalls := req.newToolCalls()
+		cfg.Sessions.RecordRequest(sessionID, promptText, toolCalls)
 
 		evalReq := &guardrails.EvalRequest{
 			PromptText: promptText,
-			ToolNames:  toolNames,
+			ToolNames:  toolCalls,
 			Model:      req.Model,
 		}
 		if v := guardrails.Evaluate(cfg.Guardrails, cfg.Sessions, sessionID, evalReq); v != nil {
-			// Check approval webhook before blocking.
-			approved, _ := guardrails.RequestApproval(r.Context(), cfg.Guardrails.Prevention.Approval, v)
-			if approved {
+			named := r.Header.Get("X-Session-ID") != ""
+			approved := false
+			if named {
+				// Check approval webhook before blocking.
+				approved, _ = guardrails.RequestApproval(r.Context(), cfg.Guardrails.Prevention.Approval, v)
+			}
+			if !named {
+				log.Printf("[guardrails] %s: %s Not blocked: the request has no X-Session-ID.", v.Rule, v.Message)
+				go guardrails.SendWebhookAlert(cfg.Guardrails.Alerts.WebhookURL, v)
+				cfg.Sessions.Remove(sessionID) // alert once per occurrence, not on every request
+			} else if approved {
 				log.Printf("[guardrails] %s: approved via webhook (session=%s)", v.Rule, sessionID)
 			} else {
 				log.Printf("[guardrails] %s: %s (session=%s)", v.Rule, v.Message, sessionID)
 				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("x-run-id", runID)
 				w.WriteHeader(http.StatusTooManyRequests)
 				json.NewEncoder(w).Encode(map[string]interface{}{
 					"error": map[string]interface{}{
@@ -458,7 +474,14 @@ func handleProxy(w http.ResponseWriter, r *http.Request, cfg Config, endpoint st
 					},
 				})
 				go guardrails.SendWebhookAlert(cfg.Guardrails.Alerts.WebhookURL, v)
-				cfg.Sessions.Remove(sessionID)
+				recordBlocked(cfg, runID, span, req.Model, provider, endpoint, start, "guardrail: "+v.Rule)
+				if v.Rule == "error_spiral" {
+					// Blocked requests bring no success that could end the
+					// spiral, so start over and let the next one try.
+					// The other limits stay: a session over its budget must
+					// not get a new one by asking again.
+					cfg.Sessions.Remove(sessionID)
+				}
 				return
 			}
 		}
@@ -489,8 +512,12 @@ func handleProxy(w http.ResponseWriter, r *http.Request, cfg Config, endpoint st
 			cfg.Analytics.RecordCall(req.Model, duration.Milliseconds(), 0, 0, 0, "error", errorType)
 		}
 
+		if cfg.Guardrails != nil && cfg.Sessions != nil {
+			cfg.Sessions.RecordResponse(extractSessionID(r), 0, true) // counts toward an error spiral
+		}
+
 		// Fire-and-forget: vault + AIR record for failed requests.
-		go backgroundRecord(cfg, runID, span, req.Model, provider, endpoint,
+		startRecord(cfg, runID, span, req.Model, provider, endpoint,
 			reqBody, nil, start, "error", err.Error())
 		return
 	}
@@ -613,7 +640,7 @@ func handleStreamingResponse(w http.ResponseWriter, resp *http.Response,
 	}
 
 	// Fire-and-forget: vault + AIR record in background.
-	go backgroundRecord(cfg, runID, span, req.Model, provider, endpoint,
+	startRecord(cfg, runID, span, req.Model, provider, endpoint,
 		reqBody, respBytes, start, status, errMsg)
 	return tokens, broken
 }
@@ -681,7 +708,7 @@ func handleBufferedResponse(w http.ResponseWriter, resp *http.Response,
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		writeGatewayError(w, http.StatusBadGateway, "upstream_read_failed", "failed to read upstream response: "+err.Error())
-		go backgroundRecord(cfg, runID, span, req.Model, provider, endpoint,
+		startRecord(cfg, runID, span, req.Model, provider, endpoint,
 			reqBody, nil, start, "error", "upstream response broke: "+err.Error())
 		return recorder.Tokens{}
 	}
@@ -733,9 +760,42 @@ func handleBufferedResponse(w http.ResponseWriter, resp *http.Response,
 	}
 
 	// Fire-and-forget: vault + AIR record in background.
-	go backgroundRecord(cfg, runID, span, req.Model, provider, endpoint,
+	startRecord(cfg, runID, span, req.Model, provider, endpoint,
 		reqBody, respBody, start, status, errMsg)
 	return tokens
+}
+
+// background counts records still being written. See Drain.
+var background sync.WaitGroup
+
+// Drain waits for records still being written, so a shutdown does not lose
+// the last calls. It gives up when ctx ends.
+func Drain(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() { background.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// startRecord runs backgroundRecord off the request path.
+func startRecord(cfg Config, runID string, span trace.Span, model, provider, endpoint string,
+	reqBody, respBody []byte, start time.Time, status, errMsg string) {
+	background.Add(1)
+	go func() {
+		defer background.Done()
+		backgroundRecord(cfg, runID, span, model, provider, endpoint, reqBody, respBody, start, status, errMsg)
+	}()
+}
+
+// recordBlocked records a request the gateway refused. Its body is left out:
+// a refused request can hold the very data the policy keeps from leaving.
+func recordBlocked(cfg Config, runID string, span trace.Span, model, provider, endpoint string,
+	start time.Time, reason string) {
+	startRecord(cfg, runID, span, model, provider, endpoint, nil, nil, start, "blocked", reason)
 }
 
 // backgroundRecord handles vault storage and AIR record writing off the hot path.
@@ -876,7 +936,7 @@ func anthropicURL(cfg Config) string {
 }
 
 func vaultStore(ctx context.Context, vc *vault.Client, runID, name string, data []byte) (vault.Ref, error) {
-	if vc == nil {
+	if vc == nil || data == nil {
 		return vault.Ref{}, nil
 	}
 	key := runID + "/" + name
@@ -919,17 +979,111 @@ func writeAIRRecord(w *recorder.Writer, runID string, span trace.Span, model, pr
 }
 
 // extractSessionID derives a session identifier from the request.
-// Checks X-Session-ID header first, then falls back to a hash of the Authorization header.
+// Checks X-Session-ID header first, then falls back to a hash of the API key.
 func extractSessionID(r *http.Request) string {
 	if sid := r.Header.Get("X-Session-ID"); sid != "" {
 		return sid
 	}
 	auth := r.Header.Get("Authorization")
+	if auth == "" {
+		auth = r.Header.Get("X-Api-Key") // the Anthropic SDK's
+	}
 	if auth != "" {
 		h := sha256.Sum256([]byte(auth))
 		return fmt.Sprintf("auth_%x", h[:8])
 	}
 	return "anonymous"
+}
+
+// turn is one message or item of a conversation, in any API shape.
+type turn struct {
+	Role      string          `json:"role"`
+	Type      string          `json:"type"` // Responses API: "function_call", "function_call_output", ...
+	Content   json.RawMessage `json:"content"`
+	Name      string          `json:"name"`      // Responses API function_call
+	Arguments string          `json:"arguments"` // Responses API function_call
+	ToolCalls []struct {
+		Function struct {
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+		} `json:"function"`
+	} `json:"tool_calls"`
+}
+
+// part is one content block of a turn.
+type part struct {
+	Type  string          `json:"type"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input"`
+}
+
+func (t turn) parts() []part {
+	var parts []part
+	_ = json.Unmarshal(t.Content, &parts) // a plain string has no parts
+	return parts
+}
+
+// isToolResult reports whether the turn hands a tool's result to the model.
+func (t turn) isToolResult() bool {
+	if t.Role == "tool" || t.Type == "function_call_output" {
+		return true
+	}
+	for _, p := range t.parts() {
+		if p.Type == "tool_result" {
+			return true
+		}
+	}
+	return false
+}
+
+func (r chatRequest) turns() []turn {
+	var turns []turn
+	if json.Unmarshal(r.Messages, &turns) != nil || len(turns) == 0 {
+		_ = json.Unmarshal(r.Input, &turns)
+	}
+	return turns
+}
+
+// newUserText is the user's message if this request brings a new one. While
+// an agent works through its tools, every request repeats the same user
+// message; that is progress, not a prompt loop, and gives "".
+func (r chatRequest) newUserText() string {
+	if turns := r.turns(); len(turns) > 0 {
+		if last := turns[len(turns)-1]; last.Role != "user" || last.isToolResult() {
+			return ""
+		}
+	}
+	return r.promptText()
+}
+
+// newToolCalls are the calls whose results this request brings: those the
+// agent made since the request before. Tools the request merely offers to the
+// model are not calls.
+func (r chatRequest) newToolCalls() []string {
+	turns := r.turns()
+	i := len(turns)
+	for i > 0 && turns[i-1].isToolResult() {
+		i--
+	}
+	if i == len(turns) {
+		return nil
+	}
+	var calls []string
+	for i > 0 && turns[i-1].Type == "function_call" {
+		i--
+		calls = append(calls, guardrails.ToolCallKey(turns[i].Name, turns[i].Arguments))
+	}
+	if len(calls) == 0 && i > 0 {
+		for _, c := range turns[i-1].ToolCalls {
+			calls = append(calls, guardrails.ToolCallKey(c.Function.Name, c.Function.Arguments))
+		}
+		for _, p := range turns[i-1].parts() {
+			if p.Type == "tool_use" {
+				calls = append(calls, guardrails.ToolCallKey(p.Name, string(p.Input)))
+			}
+		}
+	}
+	return calls
 }
 
 // extractPromptText pulls the last user message content from raw messages JSON.

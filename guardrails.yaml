@@ -4,6 +4,14 @@
 ## When a guardrail triggers, the gateway returns HTTP 429 with a
 ## structured error instead of forwarding to the LLM provider.
 
+## The gateway blocks only sessions your agent names with the X-Session-ID
+## header, one per conversation or task. Without it, all traffic that uses an
+## API key looks like one session, so limits are logged and alerted only.
+##
+## Counting: a tool call repeats when it has the same name and arguments. A
+## prompt repeats when the user sends it again, not while the agent works.
+## A session over its budget stays blocked until it is idle for 5 minutes.
+
 budgets:
   max_session_tokens: 80000
   max_session_cost_usd: 25
@@ -51,11 +59,11 @@ prevention:
 
   model_limits:
     enabled: false
-    cost_per_mtoken:
-      "gpt-4o": 0.0025
-      "gpt-4o-mini": 0.00015
-      "gpt-4": 0.03
-      "gpt-3.5-turbo": 0.0005
+    cost_per_mtoken:      # US dollars per million tokens; also prices max_session_cost_usd
+      "gpt-4o": 2.50
+      "gpt-4o-mini": 0.15
+      "gpt-4": 30.00
+      "gpt-3.5-turbo": 0.50
     cost_threshold_usd: 10.0
     downgrade_map:
       "gpt-4": "gpt-3.5-turbo"

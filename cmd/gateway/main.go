@@ -40,7 +40,12 @@ func main() {
 	if err != nil {
 		log.Printf("WARN: OTel tracing disabled: %v", err)
 	} else if tp != nil {
-		defer tp.Shutdown(ctx)
+		defer func() {
+			// ctx is already cancelled by now, and would drop the last traces.
+			flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			tp.Shutdown(flushCtx)
+		}()
 	}
 
 	// --- Vault setup (best-effort; gateway works without it) ---
@@ -208,6 +213,9 @@ func main() {
 	shutCtx, shutCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutCancel()
 	srv.Shutdown(shutCtx)
+	if err := proxy.Drain(shutCtx); err != nil {
+		log.Printf("WARN: stopped before every record was written: %v", err)
+	}
 }
 
 func initTracer(ctx context.Context) (*sdktrace.TracerProvider, error) {

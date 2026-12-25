@@ -8,6 +8,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Gateway limits now block, and only runaway agents.** With the approval
+  webhook off, which is the default, every violation was detected and let
+  through. Turning blocking on exposed that ordinary agents would have been
+  stopped: tools a request merely offered counted as calls, and the unchanged
+  user message of a multi-step task counted as a loop. Limits now count
+  repeated identical tool calls and new user messages. A session over budget
+  stays blocked instead of getting a fresh budget on its next request.
+- **Personal data is redacted from the whole request.** Only the newest prompt
+  was covered, so a number redacted once went out in the history on the next
+  turn. The Responses API was not covered at all. Card numbers now need a valid
+  check digit, so timestamps and order numbers are left alone.
+- **The pre-commit hooks scan.** They always passed, or always failed when given
+  `--strict`, `--gdpr` or `--bias`. They now block a commit that makes a check
+  fail that did not fail before.
+- **The GitHub Actions check something.** `compliance-action` reported 0 of 0
+  checks as a success on every run. `replay-action` passed when no trace could
+  be replayed. Both now fail the job when they cannot do their work.
+- The hosted server acknowledged an event, and told an agent "Recorded", when
+  the write had failed. It now answers 503, so the sender keeps the event.
+- The gateway and the Python SDK can write to one records folder.
+- The gateway finishes writing records before it stops. The last calls before a
+  shutdown could be lost, with their traces.
+- `max_session_cost_usd` is enforced. The prices in `guardrails.yaml` were a
+  thousand times too low for their unit.
+- Helm chart: it pointed at an image that is not published, could not be given a
+  signing key, and its audit export always answered 404.
+- `make up` in `deploy/` mounted a Prometheus file that does not exist there.
+- `docker-compose.ollama.yaml` needs no `.env` file and works on Linux.
+- TypeScript: a second record under one `run_id` no longer replaces the first.
 - **Running an agent twice in one folder no longer looks like tampering.**
   Every trust layer started a new chain on each run, so the second run made
   `replay --verify` report CHAIN BROKEN on records nobody had touched. Trust
@@ -29,6 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pip install "air-blackbox[langchain]"`.
 
 ### Changed
+- **The gateway blocks only sessions named with an `X-Session-ID` header.**
+  Traffic without one is logged and alerted, because everything using one API
+  key would otherwise count as a single session.
+- Calls the gateway refuses are recorded, with status `blocked` and without
+  their content.
+- `docker compose up` binds every port to this machine. The gateway has no login
+  by default, and the vault holding prompts has a default password.
 - **Exit codes now carry the result.** `replay --verify`: 0 intact, 1 broken or
   unreadable, 2 nothing to verify. `validate`: 1 when blocked, 2 when given
   nothing. `comply`: 2 when the path does not exist. `lake verify`: 2 when there
@@ -38,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only on a terminal.
 
 ### Added
+- CI checks the Compose files and Helm chart, and starts the gateway with the
+  chart's settings.
 - `comply --fail-on never|fail|warn` sets the exit code from the findings.
 - `docs/OPERATOR_GUIDE.md`, `docs/MODEL_CARD.md`, and guides for the gateway,
   gate, AI inventory, Claude, lakehouse and sandbox, moved out of the README.
@@ -46,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and links exist.
 
 ### Removed
+- `compliance-action` inputs `badge` and `format`, which had no effect, and its
+  readme and license, which belonged to another project.
 - Documents inside `sdk/air_blackbox/` that described commands, accuracy figures
   and red-team results that did not exist, and named Anthropic as the author.
 - `engine.py`, `code_scanner.py` and `sample_agent.py` in the repository root:

@@ -3,8 +3,8 @@
 replicaCount: 2
 
 image:
-  repository: ghcr.io/airblackbox/gateway
-  tag: latest
+  repository: ghcr.io/airblackbox/airblackbox
+  tag: main
   pullPolicy: IfNotPresent
 
 # The LLM provider the gateway proxies to.
@@ -15,6 +15,30 @@ providerURL: "https://api.openai.com"
 gatewayKey:
   existingSecret: ""   # name of a Secret with key GATEWAY_KEY
   value: ""            # or set directly (not recommended for production)
+
+# Key that signs the audit records. Set one: without it each pod makes its
+# own, and when the pod goes, so does the way to verify what it recorded.
+# Create it with: openssl rand -hex 32
+trustSigningKey:
+  existingSecret: ""   # name of a Secret with key TRUST_SIGNING_KEY
+  value: ""            # or set directly (not recommended for production)
+
+# Contents of guardrails.yaml (see that file in the repository root). The
+# default only turns on the audit endpoints, /v1/audit and /v1/audit/export.
+# -1 leaves a limit off. Session limits are counted per replica.
+guardrails:
+  budgets:
+    max_session_tokens: -1
+  loop_detection:
+    similar_prompt_threshold: -1
+  tool_protection:
+    max_repeat_calls: -1
+  retry_protection:
+    max_consecutive_errors: -1
+  trust:
+    enabled: true
+    compliance:
+      frameworks: [SOC2, ISO27001]
 
 # Content vault (S3-compatible). Point all replicas at the same bucket.
 vault:
@@ -39,7 +63,6 @@ runs:
 service:
   type: ClusterIP
   port: 8080
-  dashboardPort: 8081
 
 resources:
   requests:

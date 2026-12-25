@@ -2,10 +2,10 @@ apiVersion: v2
 name: air-gateway
 description: AIR Blackbox Gateway - tamper-evident audit layer for AI agents. OpenAI-compatible reverse proxy with HMAC-SHA256 audit chains, content vaulting, and compliance evidence export.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "latest"
 home: https://airblackbox.ai
 sources:
-  - https://github.com/airblackbox/gateway
+  - https://github.com/airblackbox/airblackbox
 maintainers:
   - name: Jason Shotwell

@@ -513,7 +513,7 @@ def _check_article_11(status, scan_path, code_findings=None, rec_pkg=DEFAULT_TRU
     has_mc = any(os.path.exists(os.path.join(scan_path, f)) for f in mc_files)
     checks.append(ComplianceCheck(name="Model card / system card", article=11, detection="hybrid",
         status="pass" if has_mc else "warn",
-        evidence="Model/system card found" if has_mc else "No model card found. Run: air-blackbox discover --generate-card",
+        evidence="Model/system card found" if has_mc else "No model card found.",
         fix_hint="Create MODEL_CARD.md: intended use, limitations, performance, ethics",
         tier="static"))
     if status.total_runs > 0 and status.date_range_end:

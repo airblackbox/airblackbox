@@ -1,154 +1,105 @@
-"""Pre-commit hooks for compliance scanning.
+"""The pre-commit gate: `air-blackbox-comply-strict`.
 
-Integrates compliance scanning into git pre-commit workflow to catch
-issues before code is committed.
+Compares the project as it would be committed with the last commit, and exits
+1 if the commit makes compliance worse. Problems that were already there do
+not block: a gate that fails every commit gets switched off. Used by the hooks
+in .pre-commit-hooks.yaml.
 """
 
-import logging
+import argparse
+import os
 import subprocess
 import sys
-from typing import Optional, List, Dict, Any
-from pathlib import Path
+import tempfile
+from typing import Dict, List, Optional, Tuple
 
-logger = logging.getLogger(__name__)
+from rich.console import Console
+from rich.markup import escape
 
-
-def validate_commit_files(file_paths: List[str]) -> bool:
-    """Validate file paths before scanning.
-    
-    Ensures file paths are safe and accessible.
-    
-    Args:
-        file_paths: List of file paths to validate
-        
-    Returns:
-        True if all files are valid
-        
-    Raises:
-        ValueError: If any file path is invalid
-    """
-    for file_path in file_paths:
-        path = Path(file_path)
-        if not path.exists():
-            raise ValueError(f"File does not exist: {file_path}")
-        if not path.is_file():
-            raise ValueError(f"Path is not a file: {file_path}")
-    
-    return True
+_RANK = {"pass": 0, "warn": 1, "fail": 2}
 
 
-def run_compliance_scan(file_paths: List[str], 
-                       timeout: int = 30) -> Dict[str, Any]:
-    """Run compliance scan on staged files.
-    
-    Executes compliance scanning with error handling and timeout
-    protection.
-    
-    Args:
-        file_paths: Python files to scan for compliance
-        timeout: Timeout in seconds for the scan
-        
-    Returns:
-        Dictionary with scan results and status
-    """
+def _git(*args: str, env: Optional[dict] = None) -> None:
+    subprocess.run(["git", *args], check=True, capture_output=True, text=True, env=env)
+
+
+def _checks(path: str) -> Dict[str, dict]:
+    """Every rule-based check on a project, by name."""
+    from air_blackbox.compliance.engine import run_all_checks
+    from air_blackbox.gateway_client import GatewayStatus
+
+    # An empty status leaves out what happened at runtime on this machine: a
+    # commit is judged by its code.
+    articles, *_ = run_all_checks(GatewayStatus(), path)
+    return {check["name"]: check for article in articles for check in article["checks"]}
+
+
+def scan_commit() -> Tuple[Dict[str, dict], Dict[str, dict]]:
+    """The checks before and after the staged change. Files are taken from
+    git, so edits that are not staged have no effect."""
+    with tempfile.TemporaryDirectory(prefix="air-precommit-") as tmp:
+        before, after = os.path.join(tmp, "before"), os.path.join(tmp, "after")
+        os.makedirs(before)
+        os.makedirs(after)
+        head_index = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, "head-index")}
+        _git("read-tree", "HEAD", env=head_index)
+        _git("checkout-index", "--all", f"--prefix={before}/", env=head_index)
+        _git("checkout-index", "--all", f"--prefix={after}/")
+        return _checks(before), _checks(after)
+
+
+def worsened(before: Dict[str, dict], after: Dict[str, dict], strict: bool = False) -> List[dict]:
+    """Checks this commit breaks: those that now fail and did not before. With
+    strict, also those that went from passing to a warning. A check that did
+    not apply before counts as passing."""
+    limit = 1 if strict else 2
+    found = []
+    for name, check in after.items():
+        old = _RANK.get(before.get(name, {}).get("status", "pass"), 0)
+        new = _RANK.get(check["status"], 0)
+        if new >= limit and new > old:
+            found.append(check)
+    return found
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="air-blackbox-comply-strict",
+        description="Exit 1 if the staged change makes a compliance check fail that did not fail before. "
+                    "To check a whole project instead: air-blackbox comply --scan . --fail-on fail")
+    parser.add_argument("--strict", action="store_true", help="also block when a check gets a new warning")
+    # Accepted so older pre-commit configurations still run: every scan
+    # includes these checks and covers the whole project.
+    parser.add_argument("--gdpr", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--bias", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("files", nargs="*", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    console = Console(stderr=True, highlight=False)
+
     try:
-        validate_commit_files(file_paths)
-        
-        logger.info(
-            "compliance_scan_started",
-            extra={"file_count": len(file_paths)}
-        )
-        
-        # Placeholder for actual scan execution
-        results = {
-            "status": "completed",
-            "files_scanned": len(file_paths),
-            "issues_found": 0,
-            "timeout": timeout
-        }
-        
-        logger.info(
-            "compliance_scan_completed",
-            extra={"status": results["status"]}
-        )
-        
-        return results
-        
-    except ValueError as e:
-        logger.error("scan_validation_error", extra={"error": str(e)})
-        raise
-    except subprocess.TimeoutExpired:
-        logger.error("scan_timeout", extra={"timeout": timeout})
-        raise
+        inside = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        if inside.returncode != 0:
+            console.print("[red]Not inside a git repository, so there is no commit to check.[/]")
+            return 2
+        if subprocess.run(["git", "rev-parse", "--verify", "HEAD"], capture_output=True).returncode != 0:
+            return 0  # the first commit: nothing it could make worse
+        os.chdir(inside.stdout.strip())
+        before, after = scan_commit()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        detail = getattr(exc, "stderr", "") or exc
+        console.print(f"[red]Could not read the staged files:[/] {escape(str(detail).strip())}")
+        return 2
 
-
-def should_allow_commit(scan_results: Dict[str, Any], 
-                       allow_warnings: bool = False) -> bool:
-    """Determine if commit should be allowed based on scan results.
-    
-    Args:
-        scan_results: Results from compliance scan
-        allow_warnings: Whether to allow commits with warnings
-        
-    Returns:
-        True if commit should be allowed
-    """
-    issues = scan_results.get("issues_found", 0)
-    
-    if issues == 0:
-        logger.info("precommit_check_passed")
-        return True
-    
-    if allow_warnings:
-        logger.warning(f"precommit_issues_allowed: {issues} issues found")
-        return True
-    
-    logger.error(f"precommit_blocked: {issues} compliance issues found")
-    return False
-
-
-def execute_precommit_hook(file_paths: Optional[List[str]] = None) -> int:
-    """Execute the pre-commit compliance hook.
-    
-    Args:
-        file_paths: Specific files to check. If None, checks all staged files.
-        
-    Returns:
-        Exit code: 0 for success, 1 for failure
-    """
-    try:
-        if not file_paths:
-            file_paths = []
-        
-        scan_results = run_compliance_scan(file_paths)
-        allowed = should_allow_commit(scan_results)
-        
-        logger.info(
-            "precommit_hook_executed",
-            extra={"allowed": allowed, "files": len(file_paths)}
-        )
-        
-        return 0 if allowed else 1
-        
-    except (ValueError, subprocess.TimeoutExpired) as e:
-        logger.error(f"precommit_hook_error: {e}")
-        return 1
-
-
-def main() -> int:
-    """Console-script entry point for `air-blackbox-comply-strict`.
-
-    Declared in pyproject as `air_blackbox.precommit:main`, but never defined -
-    so the installed command raised ImportError on every invocation. pre-commit
-    passes the staged filenames as positional arguments; with none given,
-    execute_precommit_hook falls back to its own discovery.
-    """
-    args = sys.argv[1:]
-    if args and args[0] in ("-h", "--help"):
-        print("usage: air-blackbox-comply-strict [FILE ...]\n\n"
-              "Strict pre-commit compliance gate. Scans the given files (or the\n"
-              "staged files when none are given) and exits non-zero if the commit\n"
-              "should be blocked. Intended to be run by pre-commit, which passes\n"
-              "the staged filenames as arguments.")
+    checks = worsened(before, after, args.strict)
+    if not checks:
         return 0
-    return execute_precommit_hook(args or None)
+    console.print(f"[red]Commit blocked: it makes {len(checks)} compliance check(s) worse.[/]")
+    for check in checks:
+        console.print(f"  {check['status'].upper()}  {escape(check['name'])}: {escape(check['evidence'])}")
+        if check.get("fix_hint"):
+            console.print(f"        Fix: {escape(check['fix_hint'])}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

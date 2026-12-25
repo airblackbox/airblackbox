@@ -162,6 +162,50 @@ jobs:
             echo "::endgroup::"
           done
 
+  # Deployment files break silently: nothing else reads them.
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose files
+        run: |
+          for f in docker-compose.yaml docker-compose.ollama.yaml docker-compose.enterprise.yaml; do
+            docker compose -f "$f" config --quiet
+          done
+          cd deploy
+          docker compose -f ../docker-compose.yaml -f docker-compose.full.yaml config --format json |
+            jq -r '.services[].volumes[]? | select(.type == "bind") | .source' |
+            while read -r source; do
+              case "$source" in */runs) continue ;; esac   # created on start
+              test -f "$source" || { echo "::error::$source is mounted but does not exist"; exit 1; }
+            done
+      - name: Helm chart
+        run: |
+          helm lint deploy/helm/air-gateway
+          helm template air deploy/helm/air-gateway --set trustSigningKey.value=x --set gatewayKey.value=y > /tmp/chart.yaml
+          helm template air deploy/helm/air-gateway --set trustSigningKey.existingSecret=s --set autoscaling.enabled=true > /dev/null
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import yaml
+          docs = [d for d in yaml.safe_load_all(open("/tmp/chart.yaml")) if d]
+          pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+          env = {e["name"] for e in pod["containers"][0]["env"]}
+          assert {"TRUST_SIGNING_KEY", "GATEWAY_KEY", "GUARDRAILS_CONFIG"} <= env, env
+          names = {(d["kind"], d["metadata"]["name"]) for d in docs}
+          assert ("Secret", "air-air-gateway-signing") in names, names
+          config = next(d for d in docs if d["kind"] == "ConfigMap")["data"]["guardrails.yaml"]
+          open("/tmp/guardrails.yaml", "w").write(config)
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: The gateway starts with the chart's guardrails and serves the audit export
+        run: |
+          go build -o /tmp/gateway ./cmd/gateway
+          GUARDRAILS_CONFIG=/tmp/guardrails.yaml RUNS_DIR=/tmp/runs /tmp/gateway & sleep 3
+          curl -fsS localhost:8080/v1/audit/export | jq -e . > /dev/null
+          kill $!
+
   docker:
     runs-on: ubuntu-latest
     steps:
