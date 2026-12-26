@@ -877,10 +877,14 @@ def verify_receipts() -> str:
     shared HMAC key), this proves WHO authorized each action using public-key
     signatures - anyone can verify with the public key, no secret needed."""
 
+    from air_blackbox.gate.receipt import verify_receipt
+    from air_blackbox.keys import retired_keys
+
     tenant = _current_tenant()
     signer = _tenant_signer(tenant)
     engine = ReplayEngine(runs_dir=_tenant_runs_dir(tenant))
     engine.load()
+    retired = retired_keys(_tenant_runs_dir(tenant))
 
     checked = valid = 0
     for raw in engine._raw_records:
@@ -888,7 +892,9 @@ def verify_receipts() -> str:
         if not r:
             continue
         checked += 1
-        if signer.verify_authorization(_receipt_from_dict(r)):
+        if r.get("signing_public_key") in retired:  # signed before a key rotation
+            valid += bool(verify_receipt(r)[0])
+        elif signer.verify_authorization(_receipt_from_dict(r)):
             valid += 1
 
     pub = signer.public_key_hex or "(hmac fallback - no public key)"
@@ -944,6 +950,7 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
     from dataclasses import asdict
 
     from air_blackbox.export.evidence_bundle import generate_evidence_bundle_v1
+    from air_blackbox.keys import read_rotations
     runs = _tenant_runs_dir(tenant)
     engine = ReplayEngine(runs_dir=runs)
     total = engine.load()
@@ -978,7 +985,8 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
         system=system,
         attachments_dir=attachments_dir,
         anchor_manifest=anchor_manifest,
-        output_dir=runs)
+        output_dir=runs,
+        key_rotations=read_rotations(runs))
 
     if not verification.intact:
         return (f"WARNING - BROKEN CHAIN EXPORTED: {path}. The chain fails "

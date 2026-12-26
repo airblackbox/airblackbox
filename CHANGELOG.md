@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `air-blackbox demo` wrote records its own verifier rejected.
 - Install hints named packages that do not exist. They now say, for example,
   `pip install "air-blackbox[langchain]"`.
+- The hosted server image installs the `pqc` extra. Without it, hosted tenants
+  kept signing with Ed25519, although the posture document called ML-DSA-65
+  the hosted default.
 
 ### Changed
 - **The gateway blocks only sessions named with an `X-Session-ID` header.**
@@ -82,6 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs lint, and the Python suite on 3.10, 3.12 and 3.13. The gate stress
   tests now run in the suite, and tests check that documented commands, flags
   and links exist.
+- `air-blackbox keys status | rotate | verify-rotation`. `rotate` moves a runs
+  directory (or, with `--tree`, every tenant under it) from its Ed25519 key to
+  a new ML-DSA-65 key. The old key is archived, not deleted, and a handover
+  statement signed by both keys goes to `key-rotations.jsonl`.
+  `verify-rotation --from-key` checks the handovers from a fingerprint you
+  pinned and prints the one to pin next.
+- Evidence bundles carry the handovers as `verification/key-rotations.jsonl`
+  (covered by the manifest signature). `air-evidence verify` follows them, so
+  a tenant's records from before a rotation keep verifying, and
+  `--expect-key` with the old fingerprint is carried forward to the new key.
 
 ### Removed
 - `compliance-action` inputs `badge` and `format`, which had no effect, and its
