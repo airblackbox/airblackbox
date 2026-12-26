@@ -14,6 +14,8 @@ limits do what they said, and is the first on PyPI since 1.17.0, so it also
 brings everything listed under 1.18.0.
 
 ### Fixed
+- The gateway uses klauspost/compress 1.20.2, which fixes a crash on crafted
+  zstd input (GHSA-fpmh-frq8-7rj8).
 - **Gateway limits now block, and only runaway agents.** With the approval
   webhook off, which is the default, every violation was detected and let
   through. Turning blocking on exposed that ordinary agents would have been
