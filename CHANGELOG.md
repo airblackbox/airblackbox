@@ -7,19 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **Usage pings are sent before the command exits.** The tool quit while its
-  anonymous ping was still in the background, so almost none arrived. It now
-  waits for it, for at most one second. What is sent has not changed, and
-  `AIR_BLACKBOX_TELEMETRY=off` still turns it off.
-
-## [1.19.0] - 2026-12-25
+## [1.19.0] - 2026-12-26
 
 AIR Blackbox is developed in public again. This release makes its checks and
 limits do what they said, and is the first on PyPI since 1.17.0, so it also
 brings everything listed under 1.18.0.
 
 ### Fixed
+- **Usage pings are sent before the command exits.** The tool quit while its
+  anonymous ping was still in the background, so almost none arrived. It now
+  waits for it, for at most one second. What is sent has not changed, and
+  `AIR_BLACKBOX_TELEMETRY=off` still turns it off.
+- **The startup banner gives the right penalty.** It named EUR 35M or 7% of
+  turnover, which applies to prohibited practices. High-risk obligations carry
+  up to EUR 15M or 3%. The docs and the Claude plugin said the same.
 - **Gateway limits now block, and only runaway agents.** With the approval
   webhook off, which is the default, every violation was detected and let
   through. Turning blocking on exposed that ordinary agents would have been
