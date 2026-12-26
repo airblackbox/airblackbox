@@ -1,6 +1,6 @@
 # AIR Blackbox
 
-**The flight recorder for autonomous AI agents. Record, replay, enforce, audit.**
+**The flight recorder for AI. Don't trust our logs. Check them yourself.**
 
 Your agents are calling APIs, writing to databases, and moving money.
 When something goes wrong — and it will — you need a record of exactly

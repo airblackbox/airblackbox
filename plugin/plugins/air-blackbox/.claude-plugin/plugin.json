@@ -1,7 +1,7 @@
 {
   "name": "air-blackbox",
   "version": "1.0.0",
-  "description": "EU AI Act compliance scanner and trust infrastructure for Python AI projects",
+  "description": "The flight recorder for AI. Scan for EU AI Act gaps, understand the findings, and export signed evidence",
   "author": {
     "name": "Jason Shotwell",
     "email": "jason.j.shotwell@gmail.com"

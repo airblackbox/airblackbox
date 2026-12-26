@@ -1,6 +1,6 @@
 # AIR Blackbox Architecture
 
-AIR Blackbox is an AI governance control plane for recording, scanning,
+AIR Blackbox is the flight recorder for AI: a system for recording, scanning,
 replaying, and exporting evidence about AI agent activity. The repository
 contains two closely related runtime paths:
 
