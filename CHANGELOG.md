@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-25
+
+AIR Blackbox is developed in public again. This release makes its checks and
+limits do what they said, and is the first on PyPI since 1.17.0, so it also
+brings everything listed under 1.18.0.
+
 ### Fixed
 - **Gateway limits now block, and only runaway agents.** With the approval
   webhook off, which is the default, every violation was detected and let

@@ -3,7 +3,6 @@
 [![CI](https://github.com/airblackbox/airblackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/airblackbox/airblackbox/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/air-blackbox)](https://pypi.org/project/air-blackbox/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-final%20release%201.18.0-lightgrey)](#project-status)
 
 **A flight recorder for AI agents.** It records what an agent did, so someone who does not trust you can check that the record was not changed.
 
@@ -14,8 +13,6 @@ It also scans your code for EU AI Act gaps, and can stop an action before it run
 ```bash
 pip install air-blackbox
 ```
-
-PyPI has 1.17.0. This page describes the newer code in this repository, which you can [install from GitHub](#project-status).
 
 Save this as `demo.py` and run `python demo.py`:
 
@@ -134,16 +131,12 @@ Scanning, recording and signing happen on your machine, and keys never leave it.
 
 ## Project status
 
-**1.18.0 is the final release.** AIR Blackbox is no longer developed in public: there will be no further releases here, and issues and pull requests won't be answered. Every release, this one included, stays under Apache 2.0, so you can keep using it and fork it.
+AIR Blackbox is actively developed, and everything in this repository stays free under Apache 2.0. Bug reports and pull requests are welcome.
 
-PyPI carries 1.17.0. To run what this page describes, install from this repository:
+**Need help with it?** Setup, custom policies and audit-readiness work are available from the author: [jason@airblackbox.ai](mailto:jason@airblackbox.ai).
 
-```bash
-pip install "air-blackbox @ git+https://github.com/airblackbox/airblackbox"
-```
-
-It runs in production in a live hiring system, where it has recorded 450 consequential AI decisions across two weeks, 93 of them candidacy-ending and none without a named human reviewer ([case study](https://airblackbox.ai/blog/ai-recruiting-compliance-case-study)).
+It runs in production in [SourcingNav](https://sourcingnav.com), a hiring tool built by the same author, where it has recorded 450 consequential AI decisions across two weeks, 93 of them candidacy-ending and none without a named human reviewer ([case study](https://airblackbox.ai/blog/ai-recruiting-compliance-case-study)).
 
 ## License
 
-[Apache-2.0](LICENSE). To work on a fork, start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+[Apache-2.0](LICENSE). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
