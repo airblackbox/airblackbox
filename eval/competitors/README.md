@@ -5,7 +5,9 @@ hand-written labels. The harness, the label set, the mapping between tools
 and every individual verdict are in this directory, so anyone can rerun it,
 check a single answer, or argue with a label.
 
-Run on 2026-10-15.
+Run on 2026-10-15, on the 144 cases the corpus had then. Two of them tested a
+Texas AI inventory check that has since been removed, because the bill behind it
+never became law. No other tool was scored on that check.
 
 | Tool | Version | License |
 |---|---|---|

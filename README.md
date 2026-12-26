@@ -97,7 +97,7 @@ There are hooks for LangChain, CrewAI, OpenAI, Claude Agent SDK, AutoGen, Google
 | Java, Kotlin | yes | through the gateway | | |
 | Anything else | | through the [gateway](docs/guides/gateway.md) | | |
 
-The scanner gives equivalent code the same verdict in every language it reads, in 144 of 144 [test cases](SCANNER_EVAL.md). Python and TypeScript write byte-identical records, and CI checks each against the other's verifier. The TypeScript package is not on npm: build it from `js/`.
+The scanner gives equivalent code the same verdict in every language it reads, in 142 of 142 [test cases](SCANNER_EVAL.md). Python and TypeScript write byte-identical records, and CI checks each against the other's verifier. The TypeScript package is not on npm: build it from `js/`.
 
 ## Why not just keep logs?
 

@@ -332,7 +332,6 @@ def run_all_checks(status: GatewayStatus, scan_path: str = ".", standard: str = 
                 co_checks = [c for c in us_checks if c.get("law", "").startswith("Colorado")]
                 il_checks = [c for c in us_checks if c.get("law", "").startswith("Illinois")]
                 ca_checks = [c for c in us_checks if c.get("law", "").startswith("California")]
-                tx_checks = [c for c in us_checks if c.get("law", "").startswith("Texas")]
 
                 if co_checks:
                     results.append({
@@ -351,12 +350,6 @@ def run_all_checks(status: GatewayStatus, scan_path: str = ".", standard: str = 
                         "number": "CA",
                         "title": "California AI Laws (FEHA ADS + SB 942 + ADMT)",
                         "checks": ca_checks,
-                    })
-                if tx_checks:
-                    results.append({
-                        "number": "TX",
-                        "title": "Texas RAIGA (HB 1709)",
-                        "checks": tx_checks,
                     })
         except Exception:
             pass

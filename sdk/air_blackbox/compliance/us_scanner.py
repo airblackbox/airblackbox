@@ -1,5 +1,5 @@
 """
-US State AI Law Scanner - checks for Colorado, Illinois, California, and Texas requirements.
+US State AI Law Scanner - checks for Colorado, Illinois and California requirements.
 
 Each check maps to a specific state law and section. Checks are designed to fire
 for ANY AI system (not just hiring-specific), unlike the existing hiring-context
@@ -12,7 +12,11 @@ Laws covered:
   - California FEHA ADS regulations (employment automated-decision systems) - effective Oct 1, 2025
   - California SB 942 (AI Transparency Act) - effective Jan 1, 2026
   - California ADMT Regulations (Automated Decision-Making Technology) - effective Jan 1, 2027
-  - Texas RAIGA (Responsible AI Governance Act) - HB 1709, effective Sep 1, 2025
+
+Texas is left out on purpose. HB 1709 never became law. The act that passed
+instead, HB 149 (TRAIGA, effective Jan 1, 2026), bans certain intentional uses
+of AI and does not require private employers to keep an AI inventory or a risk
+policy, so there is no such duty to check for in code.
 
 Check numbering uses article=17 to separate from the existing article=16 hiring checks.
 """
@@ -361,102 +365,6 @@ def check_california_admt(file_contents: dict, scan_path: str) -> USFinding:
 
 
 # ─────────────────────────────────────────────
-# Texas RAIGA (Responsible AI Governance Act)
-# HB 1709, effective: Sep 1, 2025
-# Applies to: deployers of high-risk AI systems
-# in Texas
-# ─────────────────────────────────────────────
-
-def check_texas_registration(file_contents: dict, scan_path: str) -> USFinding:
-    """Texas RAIGA Sec. 3: AI system inventory/registration.
-
-    Deployers must maintain an inventory of high-risk AI systems
-    and make it available to the AG upon request.
-    """
-    inventory_patterns = [
-        r"ai_inventory", r"ai_registry", r"ai_register",
-        r"system_inventory", r"model_inventory", r"model_registry",
-        r"ai_catalog", r"model_catalog",
-        r"deployed_models", r"model_deployment.*(?:log|register|track)",
-        r"(?:register|inventory|catalog).*(?:ai|model|algorithm)",
-    ]
-    combined = "|".join(inventory_patterns)
-    hits = [fp for fp, content in file_contents.items()
-            if has(combined, content, re.IGNORECASE)]
-
-    # Also check for AI-BOM or model card docs
-    inv_docs = [
-        "AI_INVENTORY.md", "ai_inventory.md", "AI_REGISTRY.md",
-        "MODEL_REGISTRY.md", "model_registry.md", "AI_BOM.md",
-    ]
-    has_inv_doc = any(os.path.exists(os.path.join(scan_path, f)) for f in inv_docs)
-
-    if has_inv_doc or hits:
-        evidence = "AI system inventory document found" if has_inv_doc else f"AI inventory/registry code patterns in {len(hits)} file(s)"
-        return USFinding(
-            law="Texas RAIGA (HB 1709)", section="Sec. 3",
-            name="TX: AI system inventory",
-            status="pass",
-            evidence=evidence,
-            deadline="2025-09-01",
-        )
-
-    return USFinding(
-        law="Texas RAIGA (HB 1709)", section="Sec. 3",
-        name="TX: AI system inventory",
-        status="fail",
-        evidence="No AI system inventory or registry found. Texas RAIGA requires deployers to maintain an inventory of high-risk AI systems.",
-        fix_hint="Create AI_INVENTORY.md listing deployed AI models, their purpose, risk level, and deployment date. Use air-blackbox discover for auto-detection.",
-        deadline="2025-09-01",
-    )
-
-
-def check_texas_risk_management(file_contents: dict, scan_path: str) -> USFinding:
-    """Texas RAIGA Sec. 4: Risk management and governance.
-
-    Deployers must implement a risk management policy that includes
-    governance, testing, and monitoring of high-risk AI systems.
-    """
-    governance_patterns = [
-        r"ai_governance", r"ai_policy", r"responsible_ai",
-        r"ai_risk.*(?:management|policy|framework)",
-        r"(?:management|policy|framework).*ai_risk",
-        r"model_governance", r"model_risk",
-        r"ai_oversight", r"ai_compliance",
-        r"governance_framework", r"risk_framework",
-    ]
-    combined = "|".join(governance_patterns)
-    hits = [fp for fp, content in file_contents.items()
-            if has(combined, content, re.IGNORECASE)]
-
-    gov_docs = [
-        "AI_GOVERNANCE.md", "ai_governance.md",
-        "RESPONSIBLE_AI.md", "responsible_ai.md",
-        "AI_RISK_POLICY.md", "RISK_MANAGEMENT.md",
-    ]
-    has_gov_doc = any(os.path.exists(os.path.join(scan_path, f)) for f in gov_docs)
-
-    if has_gov_doc or hits:
-        evidence = "AI governance document found" if has_gov_doc else f"AI governance/risk code patterns in {len(hits)} file(s)"
-        return USFinding(
-            law="Texas RAIGA (HB 1709)", section="Sec. 4",
-            name="TX: Risk management policy",
-            status="pass",
-            evidence=evidence,
-            deadline="2025-09-01",
-        )
-
-    return USFinding(
-        law="Texas RAIGA (HB 1709)", section="Sec. 4",
-        name="TX: Risk management policy",
-        status="fail",
-        evidence="No AI governance or risk management policy found. Texas RAIGA requires a risk management framework for high-risk AI systems.",
-        fix_hint="Create AI_GOVERNANCE.md or RISK_MANAGEMENT.md documenting: governance structure, testing procedures, monitoring plan, incident response",
-        deadline="2025-09-01",
-    )
-
-
-# ─────────────────────────────────────────────
 # Public API
 # ─────────────────────────────────────────────
 
@@ -464,7 +372,7 @@ def scan_us_laws(scan_path: str) -> List[USFinding]:
     """Run all US state law checks against a codebase.
 
     Returns a list of USFinding objects, one per check.
-    Always returns all 9 checks (3 CO, 1 IL, 3 CA, 2 TX) regardless of
+    Always returns all 7 checks (3 CO, 1 IL, 3 CA) regardless of
     codebase content.
     """
     # Read source files (Python, TypeScript, JavaScript)
@@ -503,9 +411,6 @@ def scan_us_laws(scan_path: str) -> List[USFinding]:
         check_california_sb942_transparency(file_contents, doc_path),
         # California ADMT (1 check)
         check_california_admt(file_contents, doc_path),
-        # Texas RAIGA (2 checks)
-        check_texas_registration(file_contents, doc_path),
-        check_texas_risk_management(file_contents, doc_path),
     ]
 
     return findings

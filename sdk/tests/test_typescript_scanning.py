@@ -44,7 +44,7 @@ def test_parity_corpus_same_status_in_every_language():
     finally:
         sys.path.pop(0)
     corpus, mismatches, _agree, _shared = run_parity.run()
-    assert len(corpus) >= 144
+    assert len(corpus) >= 142
     assert mismatches == []
 
 

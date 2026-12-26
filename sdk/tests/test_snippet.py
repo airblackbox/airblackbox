@@ -101,4 +101,4 @@ def test_notebook_snippet():
 def test_gdpr_and_us_sections_are_present():
     result = scan_snippet(PY)
     assert any(f["name"].startswith("GDPR") for f in result["gdpr"])
-    assert len(result["us"]) == 9
+    assert len(result["us"]) == 7
