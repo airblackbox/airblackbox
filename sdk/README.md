@@ -14,7 +14,8 @@ import air_blackbox as air
 with air.record("support-agent") as rec:
     rec.action("read_ticket", "ticket #4821: customer charged twice")
     rec.action("issue_refund", "order 991, $40",
-               human_reviewer="dana@acme.com", decision_type="refund")
+               human_reviewer="dana@acme.com", decision_type="refund",
+               review_reason="bank statement shows two charges")
 
 print(rec.bundle_path)   # a signed .air-evidence file
 ```

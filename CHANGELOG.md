@@ -31,6 +31,14 @@ brings everything listed under 1.18.0.
 - **The GitHub Actions check something.** `compliance-action` reported 0 of 0
   checks as a success on every run. `replay-action` passed when no trace could
   be replayed. Both now fail the job when they cannot do their work.
+- **A rejection still waiting for approval no longer reads as one nobody
+  reviewed.** Bundles now count the two apart, as
+  `adverse_decisions_awaiting_approval` and
+  `adverse_decisions_final_without_reviewer`. Existing counts keep their
+  meaning, so old bundles verify here and new ones verify in older versions.
+- `docs/verify.html` was an old copy of the verify page: a crafted file could
+  run script in it, and it refused some genuine files. It now sends people to
+  airblackbox.ai/verify.
 - The hosted server acknowledged an event, and told an agent "Recorded", when
   the write had failed. It now answers 503, so the sender keeps the event.
 - The gateway and the Python SDK can write to one records folder.
@@ -83,6 +91,10 @@ brings everything listed under 1.18.0.
   only on a terminal.
 
 ### Added
+- **The reviewer's reason is recorded.** `review_reason` on `record().action()`
+  and `log_screening_decision`, `reviewReason` in TypeScript, and
+  `screening.review_reason` on `/ingest`. Bundles count rejections where a
+  person is named but gave no reason.
 - CI checks the Compose files and Helm chart, and starts the gateway with the
   chart's settings.
 - `comply --fail-on never|fail|warn` sets the exit code from the findings.

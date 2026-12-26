@@ -76,6 +76,7 @@ Content-Type: application/json
       "screening": {
         "decision_type": "score",
         "human_reviewer": "",
+        "review_reason": "",
         "human_review_required": true,
         "covenant_flags": []
       },
@@ -105,6 +106,8 @@ A redelivered event returns its **original** `receipt_id` with
 | `occurred_at` | recommended | When the decision was **made**. Distinct from when the server wrote it. |
 | `category` | optional | Free-form. `screening` marks candidate-affecting decisions. |
 | `screening` | optional | Structured block the evidence bundle categorizes on. |
+| `screening.human_reviewer` | send it for every rejection a person reviewed | Who reviewed it. Leave it empty if nobody did; the bundle reports that. |
+| `screening.review_reason` | send it with `human_reviewer` | The reviewer's own reason. Bundles count reviewed rejections without one. |
 | `attributes` | optional | Passed through uninterpreted. Put your domain nouns here. |
 
 `attributes` is deliberately opaque to the server. Your application's

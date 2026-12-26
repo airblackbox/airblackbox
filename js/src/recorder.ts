@@ -64,6 +64,8 @@ export interface RecorderOptions {
 export interface ActionOptions {
   /** Who reviewed the decision, if anyone. Bundles flag consequential decisions that lack one. */
   humanReviewer?: string;
+  /** Why the reviewer decided as they did, in their words. Bundles count reviewed rejections that lack one. */
+  reviewReason?: string;
   /** Marks a screening decision (advance | reject | rank | recommend) so the bundle counts it. */
   decisionType?: string;
   /** Extra context: passed to the covenant's guards and stored on the record. */
@@ -365,10 +367,12 @@ export class Recorder {
     if (options.framework) record["framework"] = options.framework;
     if (Object.keys(context).length) record["context"] = context;
     let category = "";
-    if (options.decisionType || options.humanReviewer) {
+    if (options.decisionType || options.humanReviewer || options.reviewReason) {
       category = "screening";
       const screening: Record<string, string> = { decision_type: options.decisionType ?? name };
       if (options.humanReviewer) screening["human_reviewer"] = String(options.humanReviewer).slice(0, 100);
+      // By code point, as Python slices, so an emoji at the limit is not cut in half.
+      if (options.reviewReason) screening["review_reason"] = [...String(options.reviewReason)].slice(0, 1000).join("");
       record["screening"] = screening;
     }
     if (this.covenant) record["covenant_hash"] = this.covenant.hash;

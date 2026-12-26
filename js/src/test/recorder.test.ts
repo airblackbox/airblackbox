@@ -174,3 +174,25 @@ print(json.dumps([r["records"], r["alterations"], r["receipts_checked"], r["fing
   assert.equal(receipts, 2);
   assert.equal(fp, `ed25519:${python(`import hashlib; print(hashlib.sha256(bytes.fromhex(${JSON.stringify(rec.publicKeyHex)})).hexdigest()[:16])`).trim()}`);
 });
+
+test("differential: Python recounts our review counts, held, final and without a reason", { skip: !hasAirSdk() && "air_blackbox SDK not importable" }, async () => {
+  const dir = tmpdir();
+  const covenant = path.join(dir, "covenant.yaml");
+  fs.writeFileSync(covenant, "agent: hiring\nversion: \"1\"\nrules:\n  - permit: filter_candidate\n  - require_approval: reject_candidate\n");
+  const rec = record("hiring", { runsDir: path.join(dir, "runs"), anchor: false, covenant });
+  rec.action("reject_candidate", "held", { decisionType: "reject" });
+  rec.action("reject_candidate", "done", { decisionType: "reject", humanReviewer: "dana", reviewReason: "\u{1F600}".repeat(1200) });
+  rec.action("reject_candidate", "done", { decisionType: "reject", humanReviewer: "dana" });
+  rec.action("filter_candidate", "nobody looked", { decisionType: "reject" });
+  const bundle = await rec.export();
+  const out = python(`
+import io, json, zipfile
+from air_blackbox.evidence_verify import verify_bundle
+b = ${JSON.stringify(bundle)}
+verify_bundle(b, out=io.StringIO())
+z = zipfile.ZipFile(b)
+c = json.loads(z.read("manifest.json"))["counts"]
+rows = [json.loads(l) for l in z.read("records/actions.jsonl").splitlines()]
+print(json.dumps([c["adverse_decisions_awaiting_approval"], c["adverse_decisions_final_without_reviewer"], c["reviewed_adverse_decisions_without_reason"], c["adverse_decisions_missing_reviewer"], max(len(r["screening"].get("review_reason", "")) for r in rows)]))`);
+  assert.deepEqual(JSON.parse(out), [1, 1, 1, 2, 1000]);
+});

@@ -54,6 +54,7 @@ from air_blackbox.export.evidence_bundle import (
     V1_REQUIRED_FILES,
     canonical_manifest_bytes,
     categorize_record,
+    adverse_review_counts,
     is_adverse_decision,
 )
 from air_blackbox.anchor.head import head_over_entries
@@ -650,10 +651,26 @@ def _verify_bundle(path: str, hmac_key: str | None,
     # A manifest that simply omits a count cannot be checked against the
     # records, so an omitted compliance count is itself a finding.
     undeclared = sorted(k for k in actual if k not in declared)
+    # Added in 1.19.0: checked when declared, but an older bundle that lacks
+    # them is not at fault. Their values are printed from the records either way.
+    review = adverse_review_counts(adverse)
+    for k, v in review.items():
+        if k in declared and declared[k] != v:
+            _fail(5, f"count mismatch for '{k}': manifest says "
+                     f"{declared[k]}, records show {v}")
     if undeclared:
         _fail(5, "manifest omits count(s) the records support, so its summary "
                  f"cannot be checked: {', '.join(undeclared)}")
     print("[5/6] Counts: manifest matches records", file=out)
+    for key, text in (
+            ("adverse_decisions_final_without_reviewer",
+             "rejection(s) with no named human reviewer"),
+            ("adverse_decisions_awaiting_approval",
+             "rejection(s) held for approval, no reviewer on the record"),
+            ("reviewed_adverse_decisions_without_reason",
+             "reviewed rejection(s) with no reason recorded")):
+        if review[key]:
+            print(f"      To ask about: {review[key]} {text}", file=out)
 
     # ---- Check 6: external anchor (operator-rewrite detection) -------------
     # The manifest carries the anchor (it is inside the signed manifest, so an
