@@ -23,6 +23,7 @@ What NEVER gets sent:
 """
 
 from air_blackbox._time import utcnow
+import atexit
 import os
 import sys
 import uuid
@@ -34,6 +35,9 @@ from pathlib import Path
 
 # Telemetry endpoint - a simple Vercel serverless function
 TELEMETRY_URL = "https://airblackbox.ai/api/telemetry"
+
+# Longest a finished command may stay open for its ping, for example offline
+EXIT_WAIT = 1.0
 
 # Local config file for anonymous ID
 _CONFIG_DIR = Path.home() / ".air-blackbox"
@@ -87,7 +91,11 @@ def send_event(
     version: str = "unknown",
     extra: dict = None,
 ):
-    """Send an anonymous telemetry event. Non-blocking, fire-and-forget."""
+    """Send an anonymous telemetry event in the background.
+
+    The command never waits for it, but on exit Python drops background
+    threads, so the process gives an unfinished ping up to EXIT_WAIT seconds.
+    """
     if not _is_enabled():
         return
 
@@ -109,7 +117,7 @@ def send_event(
     if extra:
         event.update(extra)
 
-    # Fire and forget in a background thread - never block the CLI
+    # Send in a background thread, so the command itself never waits
     def _send():
         try:
             import httpx
@@ -124,3 +132,4 @@ def send_event(
 
     thread = threading.Thread(target=_send, daemon=True)
     thread.start()
+    atexit.register(thread.join, EXIT_WAIT)

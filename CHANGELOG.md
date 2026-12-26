@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Usage pings are sent before the command exits.** The tool quit while its
+  anonymous ping was still in the background, so almost none arrived. It now
+  waits for it, for at most one second. What is sent has not changed, and
+  `AIR_BLACKBOX_TELEMETRY=off` still turns it off.
+
 ## [1.19.0] - 2026-12-25
 
 AIR Blackbox is developed in public again. This release makes its checks and
