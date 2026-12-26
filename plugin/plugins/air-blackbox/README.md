@@ -1,6 +1,6 @@
 # AIR Blackbox — Claude Code Plugin
 
-EU AI Act compliance scanning, audit chain verification, and evidence export — inside Claude Code.
+The flight recorder for AI, inside Claude Code: scan for EU AI Act gaps, check the audit chain, and export evidence.
 
 ## Install
 
@@ -14,7 +14,7 @@ claude plugin install air-blackbox@air-blackbox
 | Command | What it does |
 |---------|-------------|
 | `/air-discover` | Find AI components in your project and classify their risk level |
-| `/air-comply` | Run a full compliance scan (Articles 9-15, 51+ checks) |
+| `/air-comply` | Run a full compliance scan (Articles 9-15, 50+ checks on a typical project) |
 | `/air-replay` | Replay recorded traces to detect behavioral drift |
 | `/air-evidence` | Export signed evidence packages as JSON or PDF |
 

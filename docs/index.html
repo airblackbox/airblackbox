@@ -3,24 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AIR Blackbox — Open-Source EU AI Act Compliance Scanner for Python AI Agents</title>
-<meta name="description" content="AIR Blackbox is an open-source compliance scanner that checks Python AI agent code against EU AI Act Articles 9-15. Supports LangChain, CrewAI, AutoGen, OpenAI Agents SDK. pip install air-blackbox. Free. Local-first. Ready for the December 2027 high-risk deadline.">
+<title>AIR Blackbox: the flight recorder for AI | EU AI Act evidence</title>
+<meta name="description" content="Every plane carries a black box. AIR Blackbox gives your AI one: a tamper-evident record of every decision that anyone can check. Open source, runs locally.">
 <meta name="keywords" content="EU AI Act, AI compliance, AI governance, Python, LangChain, CrewAI, AutoGen, OpenAI, compliance scanner, audit trail, HMAC, open source">
 <meta name="author" content="Jason Shotwell">
 <link rel="canonical" href="https://airblackbox.ai/">
 
 <!-- Open Graph (Facebook, LinkedIn, LLM crawlers) -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="AIR Blackbox — Open-Source EU AI Act Compliance Scanner">
-<meta property="og:description" content="Scan Python AI agent code for EU AI Act compliance. 39 checks across Articles 9-15. Supports LangChain, CrewAI, AutoGen, OpenAI. Free and open source.">
+<meta property="og:title" content="Every plane carries a black box. Now your AI can too.">
+<meta property="og:description" content="A tamper-evident record of every AI decision. Open source, runs locally, checkable by anyone.">
 <meta property="og:url" content="https://airblackbox.ai/">
 <meta property="og:site_name" content="AIR Blackbox">
 <meta property="og:image" content="https://airblackbox.ai/architecture-diagram.png">
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="AIR Blackbox — EU AI Act Compliance Scanner for Python AI Agents">
-<meta name="twitter:description" content="Open-source scanner: 39 checks across 6 EU AI Act articles. pip install air-blackbox. Free. Local-first.">
+<meta name="twitter:title" content="AIR Blackbox: the flight recorder for AI">
+<meta name="twitter:description" content="A tamper-evident record of every AI decision, checkable by anyone. pip install air-blackbox.">
 <meta name="twitter:image" content="https://airblackbox.ai/architecture-diagram.png">
 
 <!-- Robots -->
@@ -34,10 +34,9 @@
   "name": "AIR Blackbox",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Cross-platform",
-  "description": "AIR Blackbox is an open-source EU AI Act compliance scanner for Python AI agents. It checks code against Articles 9 (Risk Management), 10 (Data Governance), 11 (Technical Documentation), 12 (Record-Keeping), 14 (Human Oversight), and 15 (Accuracy & Security). Supports LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. Runs 100% locally — your code never leaves your machine.",
+  "description": "AIR Blackbox is an open-source flight recorder for AI. It keeps a tamper-evident record of what an AI system did, exported as a signed file that anyone can check. It also scans code for EU AI Act, GDPR and US state AI law gaps, with 50+ checks on a typical project. The scanner runs on your machine and never sends your code anywhere. It sends an anonymous usage ping, which you can turn off with AIR_BLACKBOX_TELEMETRY=off.",
   "url": "https://airblackbox.ai",
   "downloadUrl": "https://pypi.org/project/air-blackbox/",
-  "softwareVersion": "1.2.5",
   "author": {
     "@type": "Person",
     "name": "Jason Shotwell",
@@ -59,21 +58,20 @@
   "codeRepository": "https://github.com/airblackbox/airblackbox",
   "featureList": [
     "EU AI Act compliance scanning (Articles 9-15)",
-    "39 automated checks with two-tier scoring (static + runtime)",
+    "50+ automated checks on a typical project, with two-tier scoring (static + runtime)",
     "LangChain trust layer integration",
     "CrewAI trust layer integration",
     "AutoGen trust layer integration",
     "OpenAI Agents SDK trust layer integration",
     "HMAC-SHA256 tamper-evident audit chains",
-    "Local-first — code never leaves your machine",
+    "Local scanning: your code stays on your machine",
     "LLM deep analysis via fine-tuned local model",
     "Compliance history tracking with SQLite",
     "Pre-commit hook for CI/CD enforcement",
     "GitHub Action for automated PR checks",
     "CycloneDX AI-BOM generation",
     "MCP server for Claude Desktop and Cursor"
-  ],
-  "releaseNotes": "v1.2.5: LLM deep scan, compliance history tracking, pre-commit hooks"
+  ]
 }
 </script>
 
@@ -88,7 +86,7 @@
       "name": "What is AIR Blackbox?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "AIR Blackbox is an open-source EU AI Act compliance scanner for Python AI agents. It runs 39 automated checks across 6 EU AI Act articles (9, 10, 11, 12, 14, 15) against your source code and runtime configuration. Install with pip install air-blackbox. It supports LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines."
+        "text": "AIR Blackbox is an open-source flight recorder for AI. It keeps a tamper-evident record of what an AI system did, exported as a signed file that anyone can check. It also scans code for EU AI Act, GDPR and US state AI law gaps, with 50+ checks on a typical project. Install with pip install air-blackbox."
       }
     },
     {
@@ -112,7 +110,7 @@
       "name": "When is the EU AI Act compliance deadline?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "The key deadline for high-risk AI systems is December 2027, pushed back from the original August 2, 2026 date. Penalties for non-compliance can reach up to 35 million euros or 7% of global annual turnover, whichever is higher. Prohibited AI practices enforcement began February 2, 2025, and GPAI model obligations apply from August 2, 2025."
+        "text": "High-risk rules apply from December 2, 2027 for Annex III systems, which include hiring tools, and from August 2, 2028 for AI built into regulated products. Both were pushed back from August 2, 2026. Penalties for breaking high-risk obligations are up to 15 million euros or 3% of global annual turnover, whichever is higher. The larger figure, 35 million euros or 7%, applies to prohibited practices. Bans on prohibited practices have applied since February 2, 2025, and general-purpose model duties since August 2, 2025."
       }
     },
     {
@@ -120,7 +118,7 @@
       "name": "What AI frameworks does AIR Blackbox support?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "AIR Blackbox has trust layer integrations for LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. The compliance scanner works on any Python AI code regardless of framework. The trust layers ship in the air-blackbox package: install it with the framework's extra, for example pip install 'air-blackbox[langchain]'."
+        "text": "AIR Blackbox has trust layer integrations for LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. The compliance scanner works on Python, TypeScript, JavaScript, Java and Kotlin, whatever framework you use. The trust layers ship in the air-blackbox package: install it with the framework's extra, for example pip install 'air-blackbox[langchain]'."
       }
     },
     {
@@ -128,7 +126,7 @@
       "name": "Is AIR Blackbox free?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes, AIR Blackbox is 100% free and open source under the Apache 2.0 license. The scanner, trust layers, CLI tools, GitHub Action, MCP server, and pre-commit hook are all free. There are 8 PyPI packages in the ecosystem, all open source. The project runs entirely locally — your code never leaves your machine."
+        "text": "The tools are free and open source under the Apache 2.0 license: the scanner, trust layers, command line tools, GitHub Action, MCP server and pre-commit hook. AIR Blackbox also offers a paid Pro plan, which is a dedicated server set up and run for your team. The scanner runs on your machine and never sends your code anywhere. It sends an anonymous usage ping, which you can turn off with AIR_BLACKBOX_TELEMETRY=off."
       }
     },
     {
@@ -144,7 +142,7 @@
       "name": "What is two-tier scoring in AIR Blackbox?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Two-tier scoring separates checks into Static (26 checks analyzing code patterns, documentation, and configuration that can be verified from source code alone) and Runtime (13 checks requiring a running gateway or trust layer to verify, such as PII detection in live prompts, tamper-evident audit chains, and kill switches). This gives teams a realistic compliance score even without the full gateway deployed."
+        "text": "Two-tier scoring separates checks into Static (checks analyzing code patterns, documentation, and configuration that can be verified from source code alone) and Runtime (checks requiring a running gateway or trust layer to verify, such as PII detection in live prompts, tamper-evident audit chains, and kill switches). This gives teams a realistic compliance score even without the full gateway deployed."
       }
     }
   ]
@@ -181,7 +179,7 @@
       "@type": "HowToStep",
       "position": 3,
       "name": "Review results",
-      "text": "The scanner reports pass/warn/fail for 39 checks across 6 EU AI Act articles, with fix hints for each failing check."
+      "text": "The scanner reports pass, warn or fail for each check across 6 EU AI Act articles, with fix hints for each failing check."
     },
     {
       "@type": "HowToStep",
@@ -224,8 +222,8 @@
 <div class="row row-hero">
   <div class="cell" style="padding: 72px 40px; display: flex; flex-direction: column; gap: 28px;">
     <div class="kicker">EU AI Act &middot; Regulation 2024/1689</div>
-    <h1 style="font-size: 58px; line-height: 1.02; letter-spacing: -0.02em; margin: 0; text-wrap: pretty;">The flight recorder for your AI stack.</h1>
-    <p style="font-size: 17px; line-height: 1.6; color: var(--color-neutral-700); margin: 0; max-width: 460px;">Open-source scanners that log, check, and prove EU AI Act compliance — before December 2027 makes it mandatory.</p>
+    <h1 style="font-size: 58px; line-height: 1.02; letter-spacing: -0.02em; margin: 0; text-wrap: pretty;">The flight recorder for AI.</h1>
+    <p style="font-size: 17px; line-height: 1.6; color: var(--color-neutral-700); margin: 0; max-width: 460px;">It keeps a sealed record of every decision, and anyone can check that nobody touched it. It also scans your code for EU AI Act gaps.</p>
     <div style="display: flex; gap: 12px; flex-wrap: wrap;">
       <a class="btn-ink" href="quickstart.html">Get started</a>
       <a class="btn-outline" href="https://github.com/airblackbox/airblackbox">Read the spec</a>
@@ -254,7 +252,7 @@
   </div>
   <div class="cell" style="padding: 28px 40px;">
     <div class="stat-num">100% open</div>
-    <div class="stat-label">Apache-2.0, no telemetry</div>
+    <div class="stat-label">Apache-2.0 source code</div>
   </div>
 </div>
 
@@ -478,7 +476,7 @@ client = OpenAI(
   <div style="padding: 8px 40px 56px; border-bottom: 2px solid var(--color-divider);">
     <details class="faq-item" open>
       <summary><h3>What is AIR Blackbox?</h3></summary>
-      <p>AIR Blackbox is an open-source EU AI Act compliance scanner for Python AI agents. It runs 39 automated checks across 6 EU AI Act articles (9, 10, 11, 12, 14, 15) against your source code and runtime configuration. It supports LangChain, CrewAI, AutoGen, OpenAI Agents SDK, and RAG pipelines. Install with <code>pip install air-blackbox</code> and scan with <code>air-blackbox comply --scan . -v</code>. The entire tool runs locally — your code never leaves your machine.</p>
+      <p>AIR Blackbox is an open-source flight recorder for AI. It keeps a tamper-evident record of what an AI system did, exported as a signed file that anyone can check. It also scans code for EU AI Act, GDPR and US state AI law gaps, with 50+ checks on a typical project. Install with <code>pip install air-blackbox</code> and scan with <code>air-blackbox comply --scan . -v</code>. The scanner runs on your machine and never sends your code anywhere. It sends an anonymous usage ping, which you can turn off with <code>AIR_BLACKBOX_TELEMETRY=off</code>.</p>
     </details>
     <details class="faq-item">
       <summary><h3>What EU AI Act articles does it check?</h3></summary>
@@ -486,15 +484,15 @@ client = OpenAI(
     </details>
     <details class="faq-item">
       <summary><h3>How does two-tier scoring work?</h3></summary>
-      <p>Two-tier scoring separates the 39 checks into two categories: <strong>26 Static checks</strong> analyze code patterns, documentation, and configuration that can be verified from source code alone. <strong>13 Runtime checks</strong> require a running gateway or trust layer to verify (PII detection in live prompts, tamper-evident audit chains, kill switches). This gives teams a realistic compliance score even without the full gateway deployed — you can pass all static checks immediately and work toward runtime compliance incrementally.</p>
+      <p>Two-tier scoring separates the checks into two categories: <strong>static checks</strong> analyze code patterns, documentation, and configuration that can be verified from source code alone. <strong>Runtime checks</strong> require a running gateway or trust layer to verify (PII detection in live prompts, tamper-evident audit chains, kill switches). This gives teams a realistic compliance score even without the full gateway deployed — you can pass all static checks immediately and work toward runtime compliance incrementally.</p>
     </details>
     <details class="faq-item">
       <summary><h3>When is the EU AI Act deadline?</h3></summary>
-      <p>The key deadline for high-risk AI systems is <strong>December 2027</strong>, pushed back from the original August 2, 2026 date. Penalties for non-compliance can reach up to <strong>&euro;35 million or 7% of global annual turnover</strong>, whichever is higher. Prohibited AI practices enforcement began February 2, 2025. GPAI model obligations apply from August 2, 2025. The delay moves the audit date, not the evidence problem: records have to exist from the day your system runs, not from the day enforcement starts.</p>
+      <p>High-risk rules apply from <strong>December 2, 2027</strong> for Annex III systems, which include hiring tools, and from <strong>August 2, 2028</strong> for AI built into regulated products. Both were pushed back from August 2, 2026. Penalties for breaking high-risk obligations are up to 15 million euros or 3% of global annual turnover, whichever is higher. The larger figure, 35 million euros or 7%, applies to prohibited practices. Bans on prohibited practices have applied since February 2, 2025, and general-purpose model duties since August 2, 2025. The delay moves the audit date, not the evidence problem: records have to exist from the day your system runs, not from the day enforcement starts.</p>
     </details>
     <details class="faq-item">
       <summary><h3>What frameworks does AIR Blackbox support?</h3></summary>
-      <p>AIR Blackbox has trust layer integrations for <strong>LangChain</strong> (<code>pip install 'air-blackbox[langchain]'</code>), <strong>CrewAI</strong> (<code>pip install 'air-blackbox[crewai]'</code>), <strong>AutoGen</strong> (<code>pip install 'air-blackbox[autogen]'</code>), <strong>OpenAI Agents SDK</strong> (<code>pip install 'air-blackbox[openai]'</code>), and <strong>RAG pipelines</strong> (<code>pip install air-rag-trust</code>). The compliance scanner works on any Python AI code regardless of framework. There's also an MCP server (<code>pip install air-blackbox-mcp</code>) for Claude Desktop and Cursor integration.</p>
+      <p>AIR Blackbox has trust layer integrations for <strong>LangChain</strong> (<code>pip install 'air-blackbox[langchain]'</code>), <strong>CrewAI</strong> (<code>pip install 'air-blackbox[crewai]'</code>), <strong>AutoGen</strong> (<code>pip install 'air-blackbox[autogen]'</code>), <strong>OpenAI Agents SDK</strong> (<code>pip install 'air-blackbox[openai]'</code>), and <strong>RAG pipelines</strong> (<code>pip install air-rag-trust</code>). The compliance scanner works on Python, TypeScript, JavaScript, Java and Kotlin, whatever framework you use. There's also an MCP server (<code>pip install air-blackbox-mcp</code>) for Claude Desktop and Cursor integration.</p>
     </details>
     <details class="faq-item">
       <summary><h3>How does it compare to Credo AI, Holistic AI, or OneTrust?</h3></summary>
@@ -502,7 +500,7 @@ client = OpenAI(
     </details>
     <details class="faq-item">
       <summary><h3>Is AIR Blackbox free?</h3></summary>
-      <p>Yes, AIR Blackbox is 100% free and open source under the Apache 2.0 license. All 8 PyPI packages (scanner, 5 trust layers, MCP server, GitHub Action) are free. There is no paid tier, no freemium model, and no telemetry. The project runs entirely locally by design.</p>
+      <p>The tools are free and open source under the Apache 2.0 license: the scanner, trust layers, command line tools, GitHub Action, MCP server and pre-commit hook. AIR Blackbox also offers a paid Pro plan, which is a dedicated server set up and run for your team. The scanner runs on your machine and never sends your code anywhere. It sends an anonymous usage ping, which you can turn off with <code>AIR_BLACKBOX_TELEMETRY=off</code>.</p>
     </details>
     <details class="faq-item">
       <summary><h3>What is the HMAC-SHA256 audit chain?</h3></summary>
@@ -514,7 +512,7 @@ client = OpenAI(
 <!-- FINAL CTA -->
 <div style="padding: 72px 40px; border-bottom: 2px solid var(--color-divider); display: flex; flex-direction: column; gap: 20px;">
   <h2 style="font-size: 40px; letter-spacing: -0.02em; margin: 0; text-wrap: pretty;">EU AI Act high-risk deadline is <span style="color: var(--color-accent);">December 2027</span>.</h2>
-  <p style="font-size: 16px; color: var(--color-neutral-700); margin: 0;">39 checks. 6 articles. 5 frameworks. One pip install.</p>
+  <p style="font-size: 16px; color: var(--color-neutral-700); margin: 0;">Record every decision. Let anyone check it. One pip install.</p>
   <div>
     <div class="install-box" onclick="navigator.clipboard.writeText('pip install air-blackbox')">
       <span class="prefix">$</span> pip install air-blackbox

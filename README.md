@@ -4,7 +4,9 @@
 [![PyPI](https://img.shields.io/pypi/v/air-blackbox)](https://pypi.org/project/air-blackbox/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**A flight recorder for AI agents.** It records what an agent did, so someone who does not trust you can check that the record was not changed.
+**Don't trust our logs. Check them yourself.**
+
+Every plane carries a black box. AIR Blackbox is the flight recorder for AI: it keeps a sealed record of what your agent did, and anyone can check that nobody changed it.
 
 It also scans your code for EU AI Act gaps, and can stop an action before it runs. Everything runs on your machine. No account, no server.
 
@@ -114,7 +116,9 @@ Scanning, recording and signing happen on your machine, and keys never leave it.
 - **Export** sends a hash of the history to a timestamp service. `--no-anchor` skips it.
 - **Usage telemetry**: `comply`, `replay`, `export` and `demo` send one anonymous event with counts, versions and OS, never code or file names. Turn it off with `AIR_BLACKBOX_TELEMETRY=off`. CI runs send nothing.
 
-[What is stored, and where](DATA_GOVERNANCE.md)
+The [web scanner](https://airblackbox.ai/console/scan) is separate: it sends the code you paste to our server, checks it, and does not keep it. Use the command line for code that must stay on your machine.
+
+[What is stored, and where](DATA_GOVERNANCE.md) · [Privacy policy](https://airblackbox.ai/privacy)
 
 ## Documentation
 

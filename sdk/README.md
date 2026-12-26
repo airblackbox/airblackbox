@@ -1,6 +1,8 @@
 # AIR Blackbox
 
-**A flight recorder for AI agents.** It records what an agent did, so someone who does not trust you can check that the record was not changed. It also scans code for EU AI Act gaps, and can stop an action before it runs. Everything runs on your machine.
+**Don't trust our logs. Check them yourself.**
+
+AIR Blackbox is the flight recorder for AI. It keeps a sealed record of what your agent did, and anyone can check that nobody changed it. It also scans code for EU AI Act gaps, and can stop an action before it runs. Everything runs on your machine.
 
 ```bash
 pip install air-blackbox
@@ -51,7 +53,7 @@ Set `TRUST_SIGNING_KEY` to a secret of yours first. Without it, trust layers sig
 
 ## Privacy
 
-`comply`, `replay`, `export` and `demo` send one anonymous usage event with counts, versions and OS, never code or file names. Turn it off with `AIR_BLACKBOX_TELEMETRY=off`. Exports send a hash to a timestamp service unless you pass `--no-anchor`.
+`comply`, `replay`, `export` and `demo` send one anonymous usage event with counts, versions and OS, never code or file names. Turn it off with `AIR_BLACKBOX_TELEMETRY=off`. Exports send a hash to a timestamp service unless you pass `--no-anchor`. [Privacy policy](https://airblackbox.ai/privacy)
 
 ## Links
 

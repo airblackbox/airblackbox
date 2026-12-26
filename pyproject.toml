@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "air-blackbox"
 version = "1.19.0"
-description = "AI governance control plane - compliance, inventory, incident response, and audit for AI agents"
+description = "The flight recorder for AI: a tamper-evident record of every decision that anyone can check, plus EU AI Act, GDPR and US state law scanning"
 readme = "sdk/README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

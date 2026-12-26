@@ -50,10 +50,10 @@ def print_banner():
     if not console.is_terminal:
         return
     console.print(AIR_BANNER)
-    console.print("  [dim]EU AI Act Compliance · AI-BOM · Audit Chain · Incident Replay[/dim]")
+    console.print("  [dim]The flight recorder for AI · Record · Scan · Replay · Prove[/dim]")
     console.print()
     console.print("  " + "─" * 76, style="#1e2530")
-    console.print("  [bold #f85149]⚠  High-risk obligations apply December 2, 2027 (2026 omnibus) - €35M or 7% global turnover[/bold #f85149]")
+    console.print("  [bold #f85149]⚠  High-risk obligations apply December 2, 2027 (2026 omnibus) - up to €15M or 3% of global turnover[/bold #f85149]")
     console.print("  " + "─" * 76, style="#1e2530")
     console.print("  [dim]pip install air-blackbox  ·  github.com/airblackbox/airblackbox  ·  airblackbox.ai[/dim]")
     console.print()
