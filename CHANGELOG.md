@@ -14,6 +14,10 @@ limits do what they said, and is the first on PyPI since 1.17.0, so it also
 brings everything listed under 1.18.0.
 
 ### Fixed
+- **The scanner no longer cites a Texas bill that never became law.** It failed
+  projects under "Texas RAIGA (HB 1709)" for having no AI inventory or risk
+  policy. Texas passed HB 149 instead, which requires neither of private
+  employers. Both checks are gone, so a scan shows two fewer results.
 - **Usage pings are sent before the command exits.** The tool quit while its
   anonymous ping was still in the background, so almost none arrived. It now
   waits for it, for at most one second. What is sent has not changed, and
