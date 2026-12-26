@@ -29,7 +29,10 @@ import { record } from "air-blackbox";
 
 const rec = record("support-agent");
 rec.action("read_ticket", "ticket #4821");
-rec.action("issue_refund", "order 991, $40", { humanReviewer: "dana@acme.example" });
+rec.action("issue_refund", "order 991, $40", {
+  humanReviewer: "dana@acme.example",
+  reviewReason: "bank statement shows two charges",
+});
 
 const bundle = await rec.export();   // drop it on https://airblackbox.ai/verify
 console.log(rec.fingerprint);       // ed25519:...  give this to whoever verifies

@@ -1003,12 +1003,21 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
     # Report only ADVERSE decisions here. Engine scores are legitimately
     # reviewer-less, and surfacing them as "gaps" trains the operator to
     # ignore the number that actually matters.
-    gaps = manifest["counts"]["adverse_decisions_missing_reviewer"]
+    gaps = manifest["counts"]["adverse_decisions_final_without_reviewer"]
+    waiting = manifest["counts"]["adverse_decisions_awaiting_approval"]
+    no_reason = manifest["counts"]["reviewed_adverse_decisions_without_reason"]
     gap_note = ""
     if gaps:
         gap_note = (f" NOTE: {gaps} decision(s) that ENDED a candidacy carry "
                     f"no human_reviewer - flagged in the manifest as "
                     f"review-protocol gaps; tell the user.")
+    if waiting:
+        gap_note += (f" {waiting} proposed rejection(s) were held for human "
+                     f"approval with no reviewer on the record; confirm each "
+                     f"was approved or dropped.")
+    if no_reason:
+        gap_note += (f" {no_reason} reviewed rejection(s) carry no "
+                     f"review_reason.")
     return (f"Evidence bundle written: {path} ({total} records, chain fully "
             f"verified at export time; verification stamped into the signed "
             f"manifest; verify independently with 'air-evidence verify "
@@ -1247,7 +1256,8 @@ def log_screening_decision(candidate: str, decision: str,
                            decision_type: str = "",
                            human_reviewer: str = "",
                            review_action: str = "",
-                           covenant_check_ref: str = "") -> str:
+                           covenant_check_ref: str = "",
+                           review_reason: str = "") -> str:
     """REQUIRED whenever you evaluate, rank, advance, reject, or recommend
     an outcome for a candidate - even informally in conversation. Call this
     BEFORE stating the decision to the user.
@@ -1263,6 +1273,8 @@ def log_screening_decision(candidate: str, decision: str,
       decision_type      - advance | reject | rank | recommend
       human_reviewer     - identity of the person who reviewed the output
       review_action      - approved | overridden | modified
+      review_reason      - the reviewer's own reason, in their words. Ask for
+                           it; never write one on their behalf
       covenant_check_ref - chain hash of the check_covenant / record_action
                            result that gated this decision
     """
@@ -1283,6 +1295,8 @@ def log_screening_decision(candidate: str, decision: str,
         screening["human_reviewer"] = human_reviewer[:100]
     if review_action:
         screening["review_action"] = review_action.strip().lower()[:20]
+    if review_reason:
+        screening["review_reason"] = review_reason[:1000]
     if covenant_check_ref:
         screening["covenant_check_ref"] = covenant_check_ref[:128]
     return _record_event(

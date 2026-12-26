@@ -47,6 +47,15 @@ function reviewer(r: Rec): string {
   return String(screening(r)?.["human_reviewer"] ?? "");
 }
 
+function reviewReason(r: Rec): string {
+  return String(screening(r)?.["review_reason"] ?? "");
+}
+
+/** Policy held this decision for a person and none is named on it. */
+export function isAwaitingApproval(r: Rec): boolean {
+  return r["covenant_decision"] === "require_approval" && !reviewer(r);
+}
+
 export function categorizeRecord(r: Rec): "blocked_action" | "human_approval" | "screening_decision" | "agent_action" {
   if (r["status"] === "blocked") return "blocked_action";
   const action = String(r["action"] ?? "");
@@ -114,6 +123,8 @@ class Counts {
   private approvals = 0;
   private adverse = 0;
   private adverseNoReviewer = 0;
+  private adverseAwaiting = 0;
+  private adverseNoReason = 0;
   private engineNoReviewer = 0;
   private screeningNoReviewer = 0;
   private first = "";
@@ -131,6 +142,8 @@ class Counts {
       if (isAdverseDecision(r)) {
         this.adverse++;
         if (!named) this.adverseNoReviewer++;
+        else if (!reviewReason(r)) this.adverseNoReason++;
+        if (isAwaitingApproval(r)) this.adverseAwaiting++;
       } else if (!named) this.engineNoReviewer++;
     }
     const ts = String(r["timestamp"] ?? "");
@@ -148,6 +161,9 @@ class Counts {
       human_approvals: this.approvals,
       adverse_decisions: this.adverse,
       adverse_decisions_missing_reviewer: this.adverseNoReviewer,
+      adverse_decisions_final_without_reviewer: this.adverseNoReviewer - this.adverseAwaiting,
+      adverse_decisions_awaiting_approval: this.adverseAwaiting,
+      reviewed_adverse_decisions_without_reason: this.adverseNoReason,
       engine_outputs_without_reviewer: this.engineNoReviewer,
       screening_decisions_missing_reviewer: this.screeningNoReviewer,
     };
@@ -185,7 +201,7 @@ function signedManifest(args: {
     retention_until: retentionUntil(args.now),
     retention_note: "4-year floor per California FEHA automated-decision-system record-keeping rules (SB 26-189, which replaced the repealed SB 24-205, sets no explicit retention period); computed from export time.",
     frameworks: ["CO-SB26-189"],
-    review_note: "adverse_decisions_missing_reviewer is the compliance-relevant count: decisions that ended a candidacy with no named human reviewer. engine_outputs_without_reviewer counts scoring and ranking, which are inputs to a decision rather than the decision, and are legitimately reviewer-less. screening_decisions_missing_reviewer is the coarse total of both, kept for compatibility with bundles exported before the split.",
+    review_note: "adverse_decisions_final_without_reviewer is the count to read first: decisions that ended a candidacy with no named human reviewer. adverse_decisions_awaiting_approval counts proposed rejections that policy held for a person, with no reviewer on that record; confirm each was approved or dropped. adverse_decisions_missing_reviewer is the total of both. reviewed_adverse_decisions_without_reason counts rejections where a reviewer is named but gave no reason. engine_outputs_without_reviewer counts scoring and ranking, which are inputs to a decision rather than the decision, and are legitimately reviewer-less. screening_decisions_missing_reviewer is the coarse total of both, kept for compatibility with bundles exported before the split.",
     outcome_monitoring: "deployer-supplied",
     anchor: args.anchor ?? { status: "absent" },
     files: args.files,

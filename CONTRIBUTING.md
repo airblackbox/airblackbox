@@ -1,6 +1,6 @@
 # Working on AIR Blackbox
 
-AIR Blackbox is [no longer developed in public](README.md#project-status): issues and pull requests here won't be answered. The license lets you fork it and carry on. This page is what you need to do that.
+Bug reports and pull requests are welcome. For anything larger than a fix, open an issue first so we can agree on the approach. Report security problems [privately](SECURITY.md).
 
 ## Set up
 

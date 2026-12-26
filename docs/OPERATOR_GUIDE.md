@@ -1,6 +1,6 @@
 # Operator guide
 
-For the person who runs AIR Blackbox and answers for its results. It describes the code in this repository, which is newer than the 1.17.0 on PyPI. Exit codes and `--fail-on` differ there. `air-blackbox COMMAND --help` has the full options.
+For the person who runs AIR Blackbox and answers for its results. It describes version 1.19 and later. `air-blackbox COMMAND --help` has the full options.
 
 ## What it can and cannot tell you
 
@@ -34,7 +34,7 @@ Keep the key. Records can only be checked with the key they were written with.
 In CI:
 
 ```yaml
-- run: pip install "air-blackbox @ git+https://github.com/airblackbox/airblackbox"
+- run: pip install air-blackbox
 - run: air-blackbox comply --scan . --no-llm --no-save --fail-on fail
 ```
 

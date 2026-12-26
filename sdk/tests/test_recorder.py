@@ -5,6 +5,7 @@ Anchoring is stubbed throughout so the suite never touches the network.
 
 import json
 import os
+import zipfile
 
 import pytest
 
@@ -43,6 +44,19 @@ def test_round_trip_verifies(tmp_path):
     assert result["alterations"] == 0
     assert result["receipts_checked"] == 2
     assert result["fingerprint"].startswith("ed25519:")
+
+
+def test_review_reason_is_kept_with_the_reviewer(tmp_path):
+    with air.record("hiring", runs_dir=str(tmp_path)) as rec:
+        rec.action("reject_candidate", "cand_7", decision_type="reject",
+                   human_reviewer="dana", review_reason="no licence" + "x" * 2000)
+    with zipfile.ZipFile(rec.bundle_path) as zf:
+        record = json.loads(zf.read("records/actions.jsonl"))
+        counts = json.loads(zf.read("manifest.json"))["counts"]
+    assert record["screening"]["review_reason"].startswith("no licence")
+    assert len(record["screening"]["review_reason"]) == 1000
+    assert "review_reason" not in record.get("context", {})
+    assert counts["reviewed_adverse_decisions_without_reason"] == 0
 
 
 def test_second_run_keeps_identity_and_continues_the_chain(tmp_path):

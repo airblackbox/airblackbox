@@ -122,6 +122,7 @@ class Recorder:
     def action(self, name: str, detail: str = "", *,
                human_reviewer: Optional[str] = None,
                decision_type: Optional[str] = None,
+               review_reason: Optional[str] = None,
                **fields: Any) -> Recorded:
         """Record one action.
 
@@ -132,6 +133,8 @@ class Recorder:
             detail: human-readable description of what was done.
             human_reviewer: who reviewed the decision, if anyone. Evidence
                 bundles flag consequential decisions that lack one.
+            review_reason: why the reviewer decided as they did, in their
+                words. Bundles count reviewed rejections that lack one.
             decision_type: marks the action as a screening decision
                 (advance | reject | rank | recommend) so the bundle counts it.
             **fields: extra context. Passed to the covenant's guards and
@@ -154,11 +157,13 @@ class Recorder:
         if fields:
             record["context"] = fields
         category = ""
-        if decision_type or human_reviewer:
+        if decision_type or human_reviewer or review_reason:
             category = "screening"
             screening = {"decision_type": decision_type or name}
             if human_reviewer:
                 screening["human_reviewer"] = human_reviewer[:100]
+            if review_reason:
+                screening["review_reason"] = str(review_reason)[:1000]
             record["screening"] = screening
         if self.covenant:
             record["covenant_hash"] = self.covenant.hash
