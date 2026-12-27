@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stack and tests it. Compose settings come from `.env`.
 
 ### Fixed
+- **The ISO 42001 names in the standards crosswalk were wrong.** Four of the
+  controls (A.6.2.1, A.6.2.9, A.6.2.10 and A.6.2.11) do not exist and most others
+  had the wrong title. They now match ISO/IEC 42001:2023 Annex A. Several NIST AI RMF
+  pairings changed too. `get_checks_for_iso_clause` and
+  `get_checks_for_nist_function` will return different results.
 - **The collector hashed redacted personal data with a public salt.** The salt
   was `air-demo-salt`, written in this repository, so anyone with the traces
   could test guesses against the hashes. Each install now makes its own secret

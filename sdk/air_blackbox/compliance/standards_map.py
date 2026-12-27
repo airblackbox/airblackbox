@@ -9,6 +9,10 @@ This module maps AIR Blackbox scan results to four complementary standards:
 
 The crosswalk enables organizations to understand their compliance posture
 across multiple frameworks from a single set of security and safety checks.
+
+The pairings are AIR Blackbox's technical reading, not an official crosswalk.
+Control names come from ISO/IEC 42001:2023 Annex A and the NIST AI RMF core.
+tests/test_standards_map.py rejects any ISO control that does not exist.
 """
 
 from typing import Dict, List, Optional
@@ -20,11 +24,12 @@ STANDARDS_CROSSWALK = {
     "risk_management": {
         "eu_ai_act": "Article 9",
         "iso_42001": [
-            "6.1 (Actions to address risks and opportunities)",
             "6.1.2 (AI risk assessment)",
-            "A.6.2.1 (Risk management for AI systems)"
+            "6.1.3 (AI risk treatment)",
+            "A.5.2 (AI system impact assessment process)",
+            "A.5.4 (Assessing AI system impact on individuals or groups of individuals)"
         ],
-        "nist_ai_rmf": ["GOVERN 1", "MAP 1", "MAP 3"],
+        "nist_ai_rmf": ["GOVERN 1", "MAP 1", "MAP 5", "MANAGE 1"],
         "colorado_sb26_189": [
             "No direct duty (SB 24-205's risk-management program was repealed with it)"
         ],
@@ -33,9 +38,9 @@ STANDARDS_CROSSWALK = {
     "data_governance": {
         "eu_ai_act": "Article 10",
         "iso_42001": [
-            "A.6.2.4 (Data quality for AI systems)",
-            "A.6.2.5 (Acquisition of data)",
-            "A.6.2.2 (Data governance)"
+            "A.7.4 (Quality of data for AI systems)",
+            "A.7.5 (Data provenance)",
+            "A.7.6 (Data preparation)"
         ],
         "nist_ai_rmf": ["MAP 2", "MEASURE 2"],
         "colorado_sb26_189": [
@@ -47,10 +52,10 @@ STANDARDS_CROSSWALK = {
         "eu_ai_act": "Article 11",
         "iso_42001": [
             "7.5 (Documented information)",
-            "A.6.2.2 (AI system documentation)",
-            "A.6.2.7 (Transparency and explainability)"
+            "A.6.2.3 (Documentation of AI system design and development)",
+            "A.6.2.7 (AI system technical documentation)"
         ],
-        "nist_ai_rmf": ["GOVERN 4", "MAP 5"],
+        "nist_ai_rmf": ["GOVERN 1", "MAP 3"],
         "colorado_sb26_189": [
             "Pre-use consumer notice (AI use in a consequential decision must be disclosed before use)"
         ],
@@ -59,10 +64,10 @@ STANDARDS_CROSSWALK = {
     "record_keeping": {
         "eu_ai_act": "Article 12",
         "iso_42001": [
-            "A.6.2.6 (System logging and traceability)",
-            "9.1 (Monitoring, measurement, analysis and evaluation)"
+            "A.6.2.6 (AI system operation and monitoring)",
+            "A.6.2.8 (AI system recording of event logs)"
         ],
-        "nist_ai_rmf": ["MEASURE 1", "MANAGE 4"],
+        "nist_ai_rmf": ["MEASURE 3", "MANAGE 4"],
         "colorado_sb26_189": [
             "Adverse-outcome explanation (a 30-day explanation right requires decision records with contemporaneous rationale)"
         ],
@@ -71,10 +76,11 @@ STANDARDS_CROSSWALK = {
     "human_oversight": {
         "eu_ai_act": "Article 14",
         "iso_42001": [
-            "A.6.2.3 (Human oversight of AI systems)",
-            "A.6.2.8 (AI system robustness and incident management)"
+            "A.3.2 (AI roles and responsibilities)",
+            "A.9.2 (Processes for responsible use of AI systems)",
+            "A.9.4 (Intended use of the AI system)"
         ],
-        "nist_ai_rmf": ["GOVERN 2", "MANAGE 1"],
+        "nist_ai_rmf": ["GOVERN 2", "GOVERN 3", "MANAGE 2"],
         "colorado_sb26_189": [
             "Meaningful human review of adverse consequential decisions",
             "Correction and appeal path for consumers"
@@ -84,10 +90,10 @@ STANDARDS_CROSSWALK = {
     "robustness": {
         "eu_ai_act": "Article 15",
         "iso_42001": [
-            "A.6.2.8 (AI system robustness and resilience)",
-            "A.6.2.9 (AI system security)"
+            "A.6.2.4 (AI system verification and validation)",
+            "A.6.2.6 (AI system operation and monitoring)"
         ],
-        "nist_ai_rmf": ["MEASURE 3", "MANAGE 2", "MANAGE 3"],
+        "nist_ai_rmf": ["MEASURE 2", "MANAGE 2"],
         "colorado_sb26_189": [
             "No direct duty (SB 24-205's monitoring and risk-control-update duties were repealed with it)"
         ],
@@ -96,10 +102,10 @@ STANDARDS_CROSSWALK = {
     "consent_management": {
         "eu_ai_act": "GDPR Article 6/7",
         "iso_42001": [
-            "A.6.2.5 (Data management and governance)",
-            "A.6.2.11 (Use of data subject rights)",
+            "A.7.3 (Acquisition of data)",
+            "A.8.5 (Information for interested parties)"
         ],
-        "nist_ai_rmf": ["GOVERN 3"],
+        "nist_ai_rmf": ["GOVERN 1", "MEASURE 2"],
         "colorado_sb26_189": [
             "Pre-use consumer notice (that AI is used, its purpose, and how to reach a human)"
         ],
@@ -108,10 +114,10 @@ STANDARDS_CROSSWALK = {
     "bias_fairness": {
         "eu_ai_act": "Article 10 (Data Governance)",
         "iso_42001": [
-            "A.6.2.4 (Data quality and fairness)",
-            "A.6.2.10 (AI system fairness and non-discrimination)"
+            "A.5.4 (Assessing AI system impact on individuals or groups of individuals)",
+            "A.7.4 (Quality of data for AI systems)"
         ],
-        "nist_ai_rmf": ["MAP 2", "MEASURE 2", "MANAGE 3"],
+        "nist_ai_rmf": ["MAP 5", "MEASURE 2"],
         "colorado_sb26_189": [
             "No direct duty (the algorithmic-discrimination duty of care was repealed with SB 24-205; see NYC LL144 and California FEHA ADS rules instead)"
         ],
