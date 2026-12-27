@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stack and tests it. Compose settings come from `.env`.
 
 ### Changed
+- `deploy-enterprise.sh` needs no model. AI calls go to your provider, and the
+  server fits in 2 GB of memory. A model on the server is optional.
 - The compliance model is no longer downloaded from ollama.com. `air-blackbox
   setup` installs a model only when `AIR_COMPLIANCE_MODEL` names one. The
   rule-based checks never needed it.

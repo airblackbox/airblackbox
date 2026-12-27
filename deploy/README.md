@@ -36,19 +36,24 @@ Adds Prometheus (`:9091`) for metrics collection.
 | OTel gRPC | 4317 | — |
 | OTel HTTP | 4318 | — |
 
-## Dedicated Server (fine-tuned model, nothing leaves the machine)
+## Your own server, for a team
 
-`deploy-enterprise.sh` sets up `docker-compose.enterprise.yaml` on a VPS: the
-gateway in front of Ollama with the fine-tuned compliance model baked into a
-local image, the collector with a local-only pipeline, Jaeger and the vault.
+`deploy-enterprise.sh` sets up `docker-compose.enterprise.yaml` on a clean
+Ubuntu server with 2 GB of memory: the gateway, the collector with a local-only
+pipeline, Jaeger and the vault. CI runs it on a clean machine and then uses it
+as a team would.
 
 ```bash
-# the model is not in the repository: copy it in, or let the script fetch it
-export AIR_GGUF_URL=https://...  AIR_GGUF_SHA256=<sha256 of the file>
 # optional: HTTPS for your team (DNS must point here, ports 80 and 443 open)
 export AIR_DOMAIN=air.example.com
+# optional: your AI provider, if it is not OpenAI
+export PROVIDER_URL=https://api.example.com
 bash deploy-enterprise.sh
 ```
+
+To run a model on the server and send calls to that instead, use 8 GB of memory
+and set `AIR_GGUF_URL` and `AIR_GGUF_SHA256`. The model is not published. On a
+server without a graphics card, the deep scan is slow and can time out.
 
 It generates the signing key, vault credentials, `GATEWAY_KEY` and, with
 `AIR_DOMAIN`, a Jaeger password, all once, into `.env`. Running it again
@@ -61,7 +66,7 @@ exposed. Each teammate then sets, once:
 
 ```bash
 export AIR_GATEWAY_URL=https://air.example.com   # runtime checks read the server's records
-export AIR_MODEL_SERVER=https://air.example.com  # deep scan runs on the server's model
+export AIR_MODEL_SERVER=https://air.example.com  # only if the server runs a model
 export AIR_GATEWAY_KEY=<GATEWAY_KEY from the server's .env>
 air-blackbox comply --scan .
 ```

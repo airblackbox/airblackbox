@@ -34,7 +34,9 @@ services:
   # ── LLM Engine ──────────────────────────────────────────────
   # Fine-tuned air-compliance model baked into image.
   # No internet required. No model download at runtime.
+  # Optional (profile "model"): it needs about 8 GB of memory, the rest 2 GB.
   ollama:
+    profiles: ["model"]
     restart: unless-stopped
     # localhost/ keeps this tag local: with pull_policy build, Compose builds
     # it and never pulls it. The "airblackbox" namespace on Docker Hub
@@ -67,7 +69,8 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       - LISTEN_ADDR=:8080
-      - PROVIDER_URL=http://ollama:11434
+      # Where calls go: your AI provider, or the model on this server.
+      - PROVIDER_URL=${PROVIDER_URL:-https://api.openai.com}
       - VAULT_ENDPOINT=minio:9000
       - VAULT_ACCESS_KEY=${MINIO_USER:-minioadmin}
       - VAULT_SECRET_KEY=${MINIO_PASS:-minioadmin}
@@ -89,8 +92,10 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+        required: false
+      # The gateway connects to the vault once, at startup.
       minio:
-        condition: service_started
+        condition: service_healthy
       collector:
         condition: service_started
 
@@ -134,6 +139,12 @@ services:
       - MINIO_ROOT_PASSWORD=${MINIO_PASS:-minioadmin}
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
 
   # ── Remote access (profile "remote") ────────────────────────
   # HTTPS for your team, with a Let's Encrypt certificate for AIR_DOMAIN.
