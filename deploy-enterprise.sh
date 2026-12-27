@@ -166,6 +166,9 @@ else
     echo "→ AI calls go to $(env_get PROVIDER_URL)."
 fi
 env_set COMPOSE_PROFILES "$PROFILES"
+# Compose prefers the shell's variables to .env, even empty ones. .env decides:
+# calls meant for the model here must never go to an outside provider.
+unset PROVIDER_URL COMPOSE_PROFILES GATEWAY_KEY TRUST_SIGNING_KEY MINIO_USER MINIO_PASS JAEGER_USER JAEGER_PASSWORD_HASH
 
 # ── 7. Build and start the stack ─────────────────────────────
 echo ""
@@ -177,6 +180,10 @@ for _ in $(seq 1 30); do
 done
 curl -sf http://127.0.0.1:8080/health > /dev/null \
     || die "The gateway did not start. See: ${COMPOSE[*]} logs gateway"
+
+RUNNING_URL="$("${COMPOSE[@]}" exec -T gateway printenv PROVIDER_URL)"
+[ "$RUNNING_URL" = "$(env_get PROVIDER_URL)" ] \
+    || { "${COMPOSE[@]}" stop gateway; die "The gateway would send AI calls to ${RUNNING_URL}, not $(env_get PROVIDER_URL). Stopped it."; }
 
 GATEWAY_KEY="$(env_get GATEWAY_KEY)"
 echo ""

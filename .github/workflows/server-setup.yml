@@ -74,6 +74,11 @@ jobs:
           echo "::add-mask::$(cat "$RUNNER_TEMP/key")"
           echo "::add-mask::$(cat "$RUNNER_TEMP/jaeger")"
           sudo docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"
+      - name: AI calls go where the setup said
+        run: |
+          got=$(sudo docker compose -f docker-compose.enterprise.yaml exec -T gateway printenv PROVIDER_URL)
+          echo "$got"
+          if [ "${{ matrix.kind }}" = "local model" ]; then test "$got" = http://ollama:11434; else test "$got" = "$PROVIDER_URL"; fi
       - name: Trust the test certificate
         run: |
           for _ in $(seq 1 20); do
