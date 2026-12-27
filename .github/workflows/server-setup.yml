@@ -41,7 +41,7 @@ jobs:
       - name: Set up the server
         run: |
           echo "127.0.0.1 $AIR_DOMAIN" | sudo tee -a /etc/hosts
-          time sudo -E bash deploy-enterprise.sh
+          time sudo env AIR_DOMAIN="$AIR_DOMAIN" AIR_GGUF_URL="$AIR_GGUF_URL" AIR_GGUF_SHA256="$AIR_GGUF_SHA256" bash deploy-enterprise.sh
           sudo grep ^GATEWAY_KEY= .env | cut -d= -f2 > "$RUNNER_TEMP/key"
           sudo grep ^JAEGER_PASSWORD= .env | cut -d= -f2 > "$RUNNER_TEMP/jaeger"
           echo "::add-mask::$(cat "$RUNNER_TEMP/key")"
@@ -97,7 +97,7 @@ jobs:
       - name: Running the setup again updates without changing the keys
         run: |
           sudo sha256sum .env > /tmp/env.before
-          sudo -E bash deploy-enterprise.sh > /dev/null
+          sudo env AIR_DOMAIN="$AIR_DOMAIN" AIR_GGUF_URL="$AIR_GGUF_URL" AIR_GGUF_SHA256="$AIR_GGUF_SHA256" bash deploy-enterprise.sh > /dev/null
           sudo sha256sum -c /tmp/env.before
           curl -fsS https://$AIR_DOMAIN/health
       - name: Logs
