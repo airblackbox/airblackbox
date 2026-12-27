@@ -102,7 +102,7 @@ The scanner gives equivalent code the same verdict in every language it reads, i
 ## Why not just keep logs?
 
 - **Anyone who can edit a log can change it unseen.** Here each record is chained to the one before it, so a change shows.
-- **You could rewrite your own history.** On export, an outside timestamp service countersigns it with a key you do not hold. A later rewrite no longer matches.
+- **You could rewrite your own history.** On export, an outside timestamp service countersigns it with a key you do not hold. A later rewrite no longer matches. It covers what was recorded before that export, so export regularly: a change made before the first one is not caught.
 - **A log has to be believed.** An `.air-evidence` file can be checked by the person receiving it, with none of your secrets.
 
 Test that yourself: [`python bench/proof/prove.py`](bench/proof/) runs five attacks against a plain log, a bare hash chain and AIR.
@@ -126,13 +126,14 @@ The [web scanner](https://airblackbox.ai/console/scan) is separate: it sends the
 |---|---|
 | [Operator guide](docs/OPERATOR_GUIDE.md) | Keys, routine checks, and what to do when a chain breaks |
 | [Gateway](docs/guides/gateway.md) | Record every model call from any language, plus benchmarks and Kubernetes |
+| [Full stack](deploy/README.md) | `make up` runs the gateway with tracing and prompt storage on your machine (needs Docker) |
 | [Gate](docs/guides/gate.md) | Policies, approvals, signed receipts, agents that delegate |
 | [Your own product](docs/guides/ingest-integration.md) | Signed records from an app you already run |
 | [Inside Claude](docs/guides/claude.md) | The MCP server, local or hosted |
 | [AI inventory](docs/guides/ai-bom.md) | CycloneDX and SPDX output, custom rules |
 | [Lakehouse and sandbox](docs/guides/lake-and-sandbox.md) | Parquet export, graduation runs (preview) |
 | [Architecture](ARCHITECTURE.md) and [chain format](docs/spec/audit-chain-v1.md) | How it works inside |
-| [How it compares](eval/competitors/README.md) | Four open-source scanners on the same 144 programs, every verdict published |
+| [How it compares](eval/competitors/README.md) | Four open-source scanners on the same 144 programs, run in October 2026, every verdict published |
 
 ## Project status
 
@@ -140,7 +141,11 @@ AIR Blackbox is actively developed, and everything in this repository stays free
 
 **Need help with it?** Setup, custom policies and audit-readiness work are available from the author: [jason@airblackbox.ai](mailto:jason@airblackbox.ai).
 
-It runs in production in [SourcingNav](https://sourcingnav.com), a hiring tool built by the same author, where it has recorded 450 consequential AI decisions across two weeks, 93 of them candidacy-ending and none without a named human reviewer ([case study](https://airblackbox.ai/blog/ai-recruiting-compliance-case-study)).
+It runs in production in [SourcingNav](https://sourcingnav.com), a hiring tool built by the same author. One two-week export held 450 decisions, 93 of them rejections, each naming the person who decided. We later tested that integration and found rejections that had never reached the record. The [case study](https://airblackbox.ai/blog/ai-recruiting-compliance-case-study) says what we missed and how to check your own.
+
+## Also from AIR Blackbox
+
+[Tombstone](https://github.com/airblackbox/tombstone) erases a person's data by destroying the key to every encrypted copy, and gives you a certificate anyone can check: `pip install tombstone-ai`.
 
 ## License
 
