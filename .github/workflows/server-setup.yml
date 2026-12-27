@@ -1,0 +1,138 @@
+name: Server setup
+
+# Runs deploy-enterprise.sh on a clean machine and then uses the server the way
+# a customer's team would: over HTTPS, with the released package and only the
+# address and key. Once as it is installed by default, with a stand-in for the AI
+# provider, and once with a small public model on the server.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deploy-enterprise.sh
+      - docker-compose.enterprise.yaml
+      - deploy/Caddyfile
+      - model/**
+      - guardrails.enterprise.yaml
+      - .github/workflows/server-setup.yml
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  customer:
+    name: customer (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [standard, local model]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AIR_DOMAIN: air.localhost   # Caddy signs .localhost names itself
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a stand-in AI provider
+        if: matrix.kind == 'standard'
+        run: |
+          cat > "$RUNNER_TEMP/provider.py" <<'PY'
+          import http.server, json
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  self.rfile.read(int(self.headers["Content-Length"]))
+                  b = json.dumps({"id": "1", "object": "chat.completion", "model": "stand-in", "choices": [{"index": 0,
+                      "finish_reason": "stop", "message": {"role": "assistant", "content": "An answer from the stand-in provider."}}],
+                      "usage": {"prompt_tokens": 9, "completion_tokens": 7, "total_tokens": 16}}).encode()
+                  self.send_response(200); self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+          http.server.HTTPServer(("0.0.0.0", 9998), H).serve_forever()
+          PY
+          nohup python3 "$RUNNER_TEMP/provider.py" > /dev/null 2>&1 &
+          echo "PROVIDER_URL=http://$(ip -4 addr show docker0 | grep -oP 'inet \K[0-9.]+'):9998" >> "$GITHUB_ENV"
+      - name: Serve a stand-in model from a private link
+        if: matrix.kind == 'local model'
+        run: |
+          mkdir "$RUNNER_TEMP/store"
+          curl -fL --retry 3 -sS -o "$RUNNER_TEMP/store/model.gguf" \
+            https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf
+          ls -lh "$RUNNER_TEMP/store"
+          echo "AIR_GGUF_SHA256=$(sha256sum "$RUNNER_TEMP/store/model.gguf" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "AIR_GGUF_URL=http://127.0.0.1:9999/model.gguf" >> "$GITHUB_ENV"
+          nohup python3 -m http.server 9999 --bind 127.0.0.1 --directory "$RUNNER_TEMP/store" > /dev/null 2>&1 &
+      - name: Set up the server
+        run: |
+          echo "127.0.0.1 $AIR_DOMAIN" | sudo tee -a /etc/hosts
+          # This machine is shared with GitHub's own services. A new server is not.
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+          for port in 80 443; do sudo fuser -k "$port/tcp" || true; done
+          sleep 2
+          time sudo env AIR_DOMAIN="$AIR_DOMAIN" AIR_GGUF_URL="$AIR_GGUF_URL" AIR_GGUF_SHA256="$AIR_GGUF_SHA256" PROVIDER_URL="$PROVIDER_URL" bash deploy-enterprise.sh
+          sudo grep ^GATEWAY_KEY= .env | cut -d= -f2 > "$RUNNER_TEMP/key"
+          sudo grep ^JAEGER_PASSWORD= .env | cut -d= -f2 > "$RUNNER_TEMP/jaeger"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/key")"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/jaeger")"
+          sudo docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"
+      - name: AI calls go where the setup said
+        run: |
+          got=$(sudo docker compose -f docker-compose.enterprise.yaml exec -T gateway printenv PROVIDER_URL)
+          echo "$got"
+          if [ "${{ matrix.kind }}" = "local model" ]; then test "$got" = http://ollama:11434; else test "$got" = "$PROVIDER_URL"; fi
+      - name: Trust the test certificate
+        run: |
+          for _ in $(seq 1 20); do
+            sudo docker compose -f docker-compose.enterprise.yaml exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/root.crt" && break
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/root.crt"
+          echo "CURL_CA_BUNDLE=$RUNNER_TEMP/root.crt" >> "$GITHUB_ENV"
+      - name: Only people with the key and password get in
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code https://$AIR_DOMAIN/health)" = 200
+          test "$(code https://$AIR_DOMAIN/v1/audit)" = 401
+          test "$(code -H "X-Gateway-Key: $(cat $RUNNER_TEMP/key)" https://$AIR_DOMAIN/v1/audit)" = 200
+          test "$(code https://$AIR_DOMAIN/jaeger/)" = 401
+          test "$(code -u "air:$(cat $RUNNER_TEMP/jaeger)" https://$AIR_DOMAIN/jaeger/)" = 200
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: A teammate scans a project
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q air-blackbox
+          mkdir "$RUNNER_TEMP/project" && cp examples/hiring*/*.py "$RUNNER_TEMP/project/" 2>/dev/null || true
+          printf 'import openai\nclient = openai.OpenAI()\n\ndef screen(cv):\n    r = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": cv}])\n    return r.choices[0].message.content\n' > "$RUNNER_TEMP/project/screen.py"
+          cat "$(python -m certifi 2>/dev/null || echo /etc/ssl/certs/ca-certificates.crt)" "$RUNNER_TEMP/root.crt" > "$RUNNER_TEMP/ca.pem"
+          cd "$RUNNER_TEMP/project"
+          export SSL_CERT_FILE="$RUNNER_TEMP/ca.pem" AIR_GATEWAY_URL=https://$AIR_DOMAIN AIR_GATEWAY_KEY="$(cat $RUNNER_TEMP/key)"
+          time "$RUNNER_TEMP/v/bin/air-blackbox" comply --scan . -v --no-llm | tee "$RUNNER_TEMP/scan.txt"
+          grep -q "Article 12" "$RUNNER_TEMP/scan.txt"
+      - name: An AI call is answered, and it is on the record
+        run: |
+          H="X-Gateway-Key: $(cat $RUNNER_TEMP/key)"
+          curl -fsS -m 300 -H "$H" -H 'Content-Type: application/json' https://$AIR_DOMAIN/v1/chat/completions \
+            -d '{"model":"air-compliance","max_tokens":120,"messages":[{"role":"user","content":"Analyze: def f(x): return llm(x)"}]}' | tee /tmp/answer.json
+          jq -e '.choices[0].message.content | length > 20' /tmp/answer.json
+          sleep 5
+          curl -fsS -H "$H" https://$AIR_DOMAIN/v1/audit | tee /tmp/audit.json
+          jq -e '.chain_length >= 1 and .chain_valid' /tmp/audit.json
+      - name: It comes back by itself after a restart
+        run: |
+          KEY="$(cat $RUNNER_TEMP/key)"
+          before=$(curl -fsS -H "X-Gateway-Key: $KEY" https://$AIR_DOMAIN/v1/audit | jq .chain_length)
+          sudo systemctl restart docker
+          for _ in $(seq 1 45); do curl -sf https://$AIR_DOMAIN/health > /dev/null && break; sleep 4; done
+          curl -fsS https://$AIR_DOMAIN/health
+          after=$(curl -fsS -H "X-Gateway-Key: $KEY" https://$AIR_DOMAIN/v1/audit | jq .chain_length)
+          echo "records before=$before after=$after"; test "$after" -ge "$before"
+      - name: Running the setup again updates without changing the keys
+        run: |
+          sudo sha256sum .env > /tmp/env.before
+          sudo env AIR_DOMAIN="$AIR_DOMAIN" AIR_GGUF_URL="$AIR_GGUF_URL" AIR_GGUF_SHA256="$AIR_GGUF_SHA256" PROVIDER_URL="$PROVIDER_URL" bash deploy-enterprise.sh > /dev/null
+          sudo sha256sum -c /tmp/env.before
+          curl -fsS https://$AIR_DOMAIN/health
+      - name: Logs
+        if: failure()
+        run: sudo docker compose -f docker-compose.enterprise.yaml logs --tail 80

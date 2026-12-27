@@ -1,7 +1,7 @@
 """Where the compliance model comes from, and reading what it says.
 
-`air-blackbox setup` and the deep scan pull one registry name, which
-AIR_COMPLIANCE_MODEL can pin to a tag. model/Modelfile's system prompt asks
+The model is not published, so `air-blackbox setup` and the deep scan download
+nothing unless AIR_COMPLIANCE_MODEL names a source. model/Modelfile's system prompt asks
 the model for FINDING / ARTICLE / SEVERITY blocks, which the parser must
 read: output it cannot read adds no findings, silently.
 """
@@ -23,9 +23,9 @@ class Recorder:
         return types.SimpleNamespace(returncode=0, stdout="air-compliance:latest\n", stderr="")
 
 
-def test_the_registry_name_defaults_and_can_be_pinned(monkeypatch):
+def test_there_is_no_source_until_one_is_named(monkeypatch):
     monkeypatch.delenv("AIR_COMPLIANCE_MODEL", raising=False)
-    assert ds.registry_model() == "airblackbox/air-compliance"
+    assert ds.registry_model() == ""
     monkeypatch.setenv("AIR_COMPLIANCE_MODEL", "airblackbox/air-compliance:v3")
     assert ds.registry_model() == "airblackbox/air-compliance:v3"
 
@@ -37,6 +37,18 @@ def test_the_deep_scan_pulls_the_pinned_name(monkeypatch):
     assert ds._auto_pull_model("air-compliance")
     assert rec.calls == [["ollama", "pull", "airblackbox/air-compliance:v3"],
                          ["ollama", "cp", "airblackbox/air-compliance:v3", "air-compliance"]]
+
+
+def test_nothing_is_downloaded_without_a_source(monkeypatch):
+    from air_blackbox.cli import main
+
+    monkeypatch.delenv("AIR_COMPLIANCE_MODEL", raising=False)
+    rec = Recorder()
+    monkeypatch.setattr(subprocess, "run", rec)
+    assert ds._auto_pull_model("air-compliance") is False
+    result = CliRunner().invoke(main, ["setup"])
+    assert result.exit_code == 0 and "ready" in result.output
+    assert rec.calls == []
 
 
 def test_another_model_is_pulled_by_its_own_name(monkeypatch):

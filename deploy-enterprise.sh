@@ -4,7 +4,7 @@ set -euo pipefail
 ##
 ## AIR Blackbox Enterprise — One-Command VPS Deployment
 ##
-## Prerequisites: Ubuntu 22.04+ with SSH access and sudo; 8 GB RAM recommended.
+## Prerequisites: Ubuntu 22.04+ with SSH access and sudo; 2 GB RAM, or 8 GB with a local model.
 ## This script installs Docker, fetches the repo, and starts all services.
 ## Run it again to update: it pulls the repo and rebuilds, keeping .env.
 ##
@@ -16,8 +16,11 @@ set -euo pipefail
 ##   cd airblackbox
 ##   bash deploy-enterprise.sh
 ##
-## The fine-tuned model is not in the repository. Either copy it to
-## model/air-compliance-v3.gguf first, or let the script download it:
+## AI calls go to your provider (PROVIDER_URL, OpenAI unless you set it).
+##
+## Optional: run a model on this server and send calls to that instead. Put it
+## at model/air-compliance-v3.gguf first, or let the script download it from
+## your private storage (a link that expires is enough):
 ##   AIR_GGUF_URL       where to download the GGUF from
 ##   AIR_GGUF_SHA256    its SHA-256 (required with AIR_GGUF_URL)
 ##   AIR_GGUF_TOKEN     optional bearer token for a private URL
@@ -54,8 +57,14 @@ env_keep() {
     return 1
 }
 
+# Write NAME=VALUE to .env, replacing any value it has.
+env_set() {
+    sed -i "/^$1=/d" .env
+    printf '%s=%s\n' "$1" "$2" >> .env
+}
+
 echo "╔══════════════════════════════════════════════╗"
-echo "║  AIR Blackbox Enterprise — Air-Gapped Setup  ║"
+echo "║          AIR Blackbox server setup           ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
 
@@ -105,9 +114,15 @@ fi
 AIR_DOMAIN="$(env_get AIR_DOMAIN)"
 if [ -n "$AIR_DOMAIN" ]; then
     echo "→ Remote access on https://${AIR_DOMAIN}"
+    # On an update these ports are ours already.
+    if [ -z "$("${COMPOSE[@]}" --profile remote ps -q proxy 2> /dev/null)" ]; then
+        for port in 80 443; do
+            ! (exec 3<> "/dev/tcp/127.0.0.1/${port}") 2> /dev/null \
+                || die "Port ${port} is already in use here. Stop what uses it (see: ss -ltnp), then run this again."
+        done
+    fi
     getent hosts "$AIR_DOMAIN" > /dev/null \
         || echo "  ⚠  ${AIR_DOMAIN} does not resolve yet. The certificate is issued once it points here."
-    env_keep COMPOSE_PROFILES "remote" || true
     env_keep JAEGER_USER "air" || true
     if [ -z "$(env_get JAEGER_PASSWORD_HASH)" ]; then
         JAEGER_PASSWORD="$(openssl rand -hex 12)"
@@ -123,7 +138,7 @@ fi
 mkdir -p runs
 echo "→ Runs directory ready."
 
-# ── 6. The fine-tuned model ───────────────────────────────────
+# ── 6. Optional: a model on this server ───────────────────────────────────
 if [ ! -f "$MODEL_FILE" ] && [ -n "${AIR_GGUF_URL:-}" ]; then
     [ -n "${AIR_GGUF_SHA256:-}" ] || die "Set AIR_GGUF_SHA256 with AIR_GGUF_URL, so the download can be checked."
     echo "→ Downloading the compliance model..."
@@ -134,23 +149,41 @@ if [ ! -f "$MODEL_FILE" ] && [ -n "${AIR_GGUF_URL:-}" ]; then
         || { rm -f "${MODEL_FILE}.part"; die "The downloaded model does not match AIR_GGUF_SHA256."; }
     mv "${MODEL_FILE}.part" "$MODEL_FILE"
 fi
-if [ ! -f "$MODEL_FILE" ]; then
-    echo ""
-    echo "⚠  $MODEL_FILE not found."
-    echo "   Copy the fine-tuned model there, or set AIR_GGUF_URL and AIR_GGUF_SHA256."
-    echo ""
-    exit 1
-fi
-if [ -n "${AIR_GGUF_SHA256:-}" ]; then
+if [ -f "$MODEL_FILE" ] && [ -n "${AIR_GGUF_SHA256:-}" ]; then
     echo "${AIR_GGUF_SHA256}  ${MODEL_FILE}" | sha256sum -c --quiet - \
         || die "$MODEL_FILE does not match AIR_GGUF_SHA256."
 fi
 
+PROFILES=""
+[ -n "$AIR_DOMAIN" ] && PROFILES="remote"
+if [ -f "$MODEL_FILE" ]; then
+    PROFILES="${PROFILES:+$PROFILES,}model"
+    env_set PROVIDER_URL "http://ollama:11434"
+    echo "→ AI calls go to the model on this server."
+else
+    [ -n "${PROVIDER_URL:-}" ] && env_set PROVIDER_URL "$PROVIDER_URL"
+    env_keep PROVIDER_URL "https://api.openai.com" || true
+    echo "→ AI calls go to $(env_get PROVIDER_URL)."
+fi
+env_set COMPOSE_PROFILES "$PROFILES"
+# Compose prefers the shell's variables to .env, even empty ones. .env decides:
+# calls meant for the model here must never go to an outside provider.
+unset PROVIDER_URL COMPOSE_PROFILES GATEWAY_KEY TRUST_SIGNING_KEY MINIO_USER MINIO_PASS JAEGER_USER JAEGER_PASSWORD_HASH
+
 # ── 7. Build and start the stack ─────────────────────────────
 echo ""
 echo "→ Building and starting the stack..."
-echo "  (The first build bakes the 1.3 GB model into an image.)"
 "${COMPOSE[@]}" up -d --build --wait --wait-timeout 600
+for _ in $(seq 1 30); do
+    curl -sf http://127.0.0.1:8080/health > /dev/null && break
+    sleep 1
+done
+curl -sf http://127.0.0.1:8080/health > /dev/null \
+    || die "The gateway did not start. See: ${COMPOSE[*]} logs gateway"
+
+RUNNING_URL="$("${COMPOSE[@]}" exec -T gateway printenv PROVIDER_URL)"
+[ "$RUNNING_URL" = "$(env_get PROVIDER_URL)" ] \
+    || { "${COMPOSE[@]}" stop gateway; die "The gateway would send AI calls to ${RUNNING_URL}, not $(env_get PROVIDER_URL). Stopped it."; }
 
 GATEWAY_KEY="$(env_get GATEWAY_KEY)"
 echo ""
@@ -168,7 +201,7 @@ if [ -n "$AIR_DOMAIN" ]; then
     echo "  For your team (each person, once):"
     echo "    pip install air-blackbox"
     echo "    export AIR_GATEWAY_URL=https://${AIR_DOMAIN}"
-    echo "    export AIR_MODEL_SERVER=https://${AIR_DOMAIN}"
+    [ -f "$MODEL_FILE" ] && echo "    export AIR_MODEL_SERVER=https://${AIR_DOMAIN}"
     echo "    export AIR_GATEWAY_KEY=${GATEWAY_KEY}"
     echo "    air-blackbox comply --scan ."
     echo ""
@@ -181,7 +214,11 @@ else
     echo "  Run a compliance scan here:"
     echo "    pip install air-blackbox"
     echo "    export AIR_GATEWAY_KEY=${GATEWAY_KEY}"
-    echo "    air-blackbox comply --scan /path/to/project --model-server http://localhost:8080"
+    echo "    air-blackbox comply --scan /path/to/project$([ -f "$MODEL_FILE" ] && echo " --model-server http://localhost:8080")"
 fi
 echo ""
-echo "  ⚠  Traces, records and the model stay on this server."
+echo "  Record what your AI does: send its calls to the gateway's /v1 instead of"
+echo "  your provider, with the header X-Gateway-Key: ${GATEWAY_KEY}"
+echo ""
+echo "  Records and traces stay on this server. AI calls go on to $(env_get PROVIDER_URL)."
+echo "  Back up $(pwd)/runs and $(pwd)/.env: without .env the records cannot be checked."

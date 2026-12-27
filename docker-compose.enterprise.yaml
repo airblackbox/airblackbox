@@ -34,7 +34,10 @@ services:
   # ── LLM Engine ──────────────────────────────────────────────
   # Fine-tuned air-compliance model baked into image.
   # No internet required. No model download at runtime.
+  # Optional (profile "model"): it needs about 8 GB of memory, the rest 2 GB.
   ollama:
+    profiles: ["model"]
+    restart: unless-stopped
     # localhost/ keeps this tag local: with pull_policy build, Compose builds
     # it and never pulls it. The "airblackbox" namespace on Docker Hub
     # belongs to someone else, so an unprefixed name could pull their image.
@@ -43,6 +46,9 @@ services:
       context: ./model
       dockerfile: Dockerfile.ollama
     pull_policy: build
+    environment:
+      # Ollama otherwise contacts ollama.com for cloud models and suggestions.
+      - OLLAMA_NO_CLOUD=1
     deploy:
       resources:
         reservations:
@@ -57,12 +63,14 @@ services:
   # ── AIR Blackbox Gateway ────────────────────────────────────
   # Proxies LLM calls, records .air.json audit files, enforces guardrails.
   gateway:
+    restart: unless-stopped
     build: .
     ports:
       - "127.0.0.1:8080:8080"
     environment:
       - LISTEN_ADDR=:8080
-      - PROVIDER_URL=http://ollama:11434
+      # Where calls go: your AI provider, or the model on this server.
+      - PROVIDER_URL=${PROVIDER_URL:-https://api.openai.com}
       - VAULT_ENDPOINT=minio:9000
       - VAULT_ACCESS_KEY=${MINIO_USER:-minioadmin}
       - VAULT_SECRET_KEY=${MINIO_PASS:-minioadmin}
@@ -84,14 +92,17 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+        required: false
+      # The gateway connects to the vault once, at startup.
       minio:
-        condition: service_started
+        condition: service_healthy
       collector:
         condition: service_started
 
   # ── OTel Collector ──────────────────────────────────────────
   # Single local pipeline. No crowd export. Traces stay on this machine.
   collector:
+    restart: unless-stopped
     image: otel/opentelemetry-collector-contrib:0.104.0
     command: ["--config=/etc/otel/collector.yaml"]
     ports:
@@ -103,6 +114,7 @@ services:
   # ── Jaeger ──────────────────────────────────────────────────
   # Trace dashboard. View every LLM call, latency, token usage.
   jaeger:
+    restart: unless-stopped
     image: jaegertracing/all-in-one:1.57
     ports:
       - "127.0.0.1:16686:16686"
@@ -116,6 +128,7 @@ services:
   # minio/minio from Docker Hub; Silo is a maintained MinIO fork with the
   # same command, variables and API. VAULT_IMAGE swaps in another image.
   minio:
+    restart: unless-stopped
     image: ${VAULT_IMAGE:-pgsty/silo:RELEASE.2026-11-12T00-00-00Z}
     command: server /data --console-address ":9001"
     ports:
@@ -126,10 +139,17 @@ services:
       - MINIO_ROOT_PASSWORD=${MINIO_PASS:-minioadmin}
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
 
   # ── Remote access (profile "remote") ────────────────────────
   # HTTPS for your team, with a Let's Encrypt certificate for AIR_DOMAIN.
   proxy:
+    restart: unless-stopped
     image: caddy:2.11-alpine
     profiles: ["remote"]
     ports:
