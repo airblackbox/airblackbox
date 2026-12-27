@@ -1,7 +1,7 @@
 # AIR Blackbox Compliance Mapping
 
-**Version:** 1.0.0
-**Date:** 2026-03-13
+**Version:** 1.1.0
+**Date:** 2026-12-27
 **Author:** Jason Shotwell
 
 Maps AIR Blackbox's 6-article EU AI Act checks to ISO/IEC 42001, NIST AI RMF, and NIST AI 600-1.
@@ -12,24 +12,25 @@ Maps AIR Blackbox's 6-article EU AI Act checks to ISO/IEC 42001, NIST AI RMF, an
 
 ISO/IEC 42001:2023 defines requirements for an AI management system (AIMS). AIR Blackbox checks map to ISO controls as follows:
 
-| AIR Check | EU AI Act Article | ISO 42001 Control | Coverage | How AIR Satisfies It |
-|-----------|-------------------|-------------------|----------|---------------------|
-| Risk classification (ConsentGate) | Art. 9 — Risk Management | 6.1.2 AI risk assessment | Full | Tool calls classified CRITICAL/HIGH/MEDIUM/LOW with gating |
-| PII scanning (DataVault) | Art. 10 — Data Governance | A.8.5 Data quality for AI | Full | Regex-based PII detection (email, SSN, phone, credit card, IBAN) |
-| Structured logging (TrustHandler) | Art. 11 — Technical Documentation | A.6.2.5 Documenting AI system | Full | Every operation logged as structured .air.json with timestamps |
-| HMAC audit chain (AuditLedger) | Art. 12 — Record-Keeping | A.6.2.6 Recording activity logs | Full | Tamper-evident HMAC-SHA256 chain per Audit Chain Spec v1.0 |
-| Approval gates (ConsentGate) | Art. 14 — Human Oversight | A.8.4 Human oversight of AI | Full | Permission handler blocks CRITICAL tools, requires approval for HIGH |
-| Injection scanning (InjectionDetector) | Art. 15 — Cybersecurity | A.8.6 AI system security | Full | 15 weighted injection patterns with confidence scoring |
+| AIR Check | EU AI Act Article | ISO 42001 | What AIR does |
+|-----------|-------------------|-----------|---------------|
+| Risk classification (ConsentGate) | Art. 9: Risk Management | 6.1.2 AI risk assessment; 6.1.3 AI risk treatment | Tool calls classified CRITICAL/HIGH/MEDIUM/LOW with gating |
+| PII scanning (DataVault) | Art. 10: Data Governance | A.7.4 Quality of data for AI systems; A.7.6 Data preparation | Regex-based PII detection (email, SSN, phone, credit card, IBAN) |
+| Structured logging (TrustHandler) | Art. 11: Technical Documentation | A.6.2.7 AI system technical documentation | Every operation logged as structured .air.json with timestamps |
+| HMAC audit chain (AuditLedger) | Art. 12: Record-Keeping | A.6.2.8 AI system recording of event logs | Tamper-evident HMAC-SHA256 chain per Audit Chain Spec v1.0 |
+| Approval gates (ConsentGate) | Art. 14: Human Oversight | A.3.2 AI roles and responsibilities; A.9.2 Processes for responsible use of AI systems | Permission handler blocks CRITICAL tools, requires approval for HIGH |
+| Injection scanning (InjectionDetector) | Art. 15: Cybersecurity | A.6.2.4 AI system verification and validation; A.6.2.6 AI system operation and monitoring | 15 weighted injection patterns with confidence scoring |
 
-**Additional ISO 42001 coverage:**
+Each row shows where AIR helps. None of them satisfies the article or the control alone.
+
+**Related ISO 42001 controls:**
 
 | ISO 42001 Control | AIR Feature | Notes |
 |-------------------|-------------|-------|
-| A.5.4 AI system life cycle | Compliance history (SQLite) | Tracks compliance scores over time |
-| A.6.2.4 AI system inventory | `air-blackbox discover` + AI-BOM | CycloneDX AI-BOM generation |
-| A.8.2 Intended use documentation | Compliance scan report | Documents what the AI system does and checks |
-| A.9.3 System performance monitoring | `air-blackbox replay` | Incident reconstruction from audit trail |
-| A.10.2 Third-party risk | Deep scan (LLM analysis) | Analyzes third-party framework usage |
+| A.4.2 Resource documentation | `air-blackbox discover` + AI-BOM | CycloneDX AI-BOM generation |
+| A.6.2.6 AI system operation and monitoring | Compliance history (SQLite), `air-blackbox replay` | Tracks scores over time and reconstructs incidents |
+| A.8.4 Communication of incidents | `air-blackbox replay` | Supplies the record an incident report needs |
+| A.10.3 Suppliers | Deep scan (LLM analysis) | Analyzes third-party framework usage |
 
 ---
 
@@ -37,25 +38,25 @@ ISO/IEC 42001:2023 defines requirements for an AI management system (AIMS). AIR 
 
 NIST AI RMF organizes AI risk management into four functions: Govern, Map, Measure, Manage.
 
-| AIR Check | EU AI Act Article | NIST AI RMF Function | NIST AI RMF Category | Coverage |
-|-----------|-------------------|---------------------|---------------------|----------|
-| Risk classification | Art. 9 | MAP | MAP 5: Risk assessment | Full |
-| PII scanning | Art. 10 | GOVERN | GOVERN 1.5: Privacy and data governance | Full |
-| Structured logging | Art. 11 | GOVERN | GOVERN 4.1: Organizational documentation | Full |
-| HMAC audit chain | Art. 12 | MEASURE | MEASURE 2.6: Evaluation and monitoring | Full |
-| Approval gates | Art. 14 | MANAGE | MANAGE 1.3: Risk response | Full |
-| Injection scanning | Art. 15 | MANAGE | MANAGE 2.2: Security and resilience | Full |
+| AIR Check | EU AI Act Article | NIST AI RMF |
+|-----------|-------------------|-------------|
+| Risk classification | Art. 9 | MANAGE 1.2: Treatment of risks is prioritized |
+| PII scanning | Art. 10 | MEASURE 2.10: Privacy risk is examined and documented |
+| Structured logging | Art. 11 | MEASURE 2.8: Transparency and accountability risks are examined |
+| HMAC audit chain | Art. 12 | MEASURE 2.4: Behavior is monitored in production |
+| Approval gates | Art. 14 | GOVERN 3.2: Roles for human oversight are defined |
+| Injection scanning | Art. 15 | MEASURE 2.7: Security and resilience are evaluated |
 
-**NIST AI RMF subcategory detail:**
+**NIST AI RMF subcategory detail** (names are paraphrased):
 
 | NIST Subcategory | AIR Feature | Evidence |
 |------------------|-------------|----------|
-| MAP 1.1: Intended purpose defined | Compliance scan | Scanner identifies framework, model, and tool usage |
-| MAP 5.1: Likelihood of identified risks | Risk classification | CRITICAL/HIGH/MEDIUM/LOW mapping with automated gating |
-| MEASURE 2.5: AI system monitored | Audit chain + replay | Real-time event recording with chain verification |
-| MEASURE 2.6: Regular evaluation | Compliance history | SQLite tracks score trends, scan diffs over time |
-| MANAGE 1.1: Risk prioritization | Risk classification | Tool calls prioritized by risk level |
-| MANAGE 2.4: Mechanisms for feedback | Pre-commit hooks + CI | Developers get compliance feedback on every commit |
+| GOVERN 1.6: AI systems are inventoried | `air-blackbox discover` + AI-BOM | List of models, frameworks and tools found in the code |
+| MAP 5.1: Likelihood and size of impacts | Risk classification | CRITICAL/HIGH/MEDIUM/LOW mapping with automated gating |
+| MEASURE 2.4: Behavior monitored in production | Audit chain + replay | Real-time event recording with chain verification |
+| MEASURE 3.1: Risks tracked over time | Compliance history | SQLite tracks score trends, scan diffs over time |
+| MANAGE 2.4: Systems can be paused or shut down | Approval gates | Critical actions are held or blocked |
+| MANAGE 4.1: Post-deployment monitoring | Pre-commit hooks + CI, audit chain | Findings on every commit, records from every run |
 
 ---
 
@@ -113,7 +114,7 @@ For ISO 42001 certification auditors, the evidence bundle generated by `air-blac
 This mapping covers **technical** controls only. AIR Blackbox does not address:
 
 - Organizational policies or governance structures (ISO 42001 §5, §7)
-- Bias testing or fairness evaluation (NIST AI RMF MEASURE 2.7)
+- Bias testing or fairness evaluation (NIST AI RMF MEASURE 2.11)
 - Environmental impact assessment (EU AI Act Art. 40)
 - Legal compliance review (consult qualified legal counsel)
 - Human resource training requirements (ISO 42001 §7.2)
