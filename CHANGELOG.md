@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The one-command stack from the `air-platform` repository: `make up`, `down`,
+  `status`, `logs`, `clean` and `test` in the repository root. CI now starts the
+  stack and tests it. Compose settings come from `.env`.
+
+### Fixed
+- **The collector hashed redacted personal data with a public salt.** The salt
+  was `air-demo-salt`, written in this repository, so anyone with the traces
+  could test guesses against the hashes. Each install now makes its own secret
+  salt, or uses `GENAISAFE_SALT`. New hashes will not match old ones.
+- `docker compose up` could start the gateway before the vault was ready. The
+  gateway then ran without a vault and never stored prompts. It now waits.
+
 ## [1.19.0] - 2026-12-26
 
 AIR Blackbox is developed in public again. This release makes its checks and

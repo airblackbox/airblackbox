@@ -1,6 +1,7 @@
 # Every port is bound to this machine. The gateway has no login until
 # GATEWAY_KEY is set, and the vault holds prompts behind a default password,
-# so opening them to a network needs both changed first.
+# so opening them to a network needs both changed first. Settings come from
+# .env; see .env.example. `make up` starts this file.
 services:
   gateway:
     build: .
@@ -8,10 +9,10 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       - LISTEN_ADDR=:8080
-      - PROVIDER_URL=https://api.openai.com
+      - PROVIDER_URL=${PROVIDER_URL:-https://api.openai.com}
       - VAULT_ENDPOINT=minio:9000
-      - VAULT_ACCESS_KEY=minioadmin
-      - VAULT_SECRET_KEY=minioadmin
+      - VAULT_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - VAULT_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin}
       - VAULT_BUCKET=air-runs
       - VAULT_USE_SSL=false
       - OTEL_EXPORTER_OTLP_ENDPOINT=collector:4317
@@ -20,14 +21,19 @@ services:
       # Optional: when unset, the gateway generates a random key and persists
       # it as .air-signing-key in RUNS_DIR (survives restarts via the volume).
       - TRUST_SIGNING_KEY=${TRUST_SIGNING_KEY:-}
-      # - GATEWAY_KEY=your-secret-key  # Uncomment to require authentication
+      # When set, every endpoint but /health needs it in X-Gateway-Key.
+      - GATEWAY_KEY=${GATEWAY_KEY:-}
+      # Optional: where guardrail alerts are posted.
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
     volumes:
       - ./runs:/data/runs
       - ./guardrails.yaml:/app/guardrails.yaml:ro
-    # NOTE: No depends_on for minio — the gateway starts and proxies even if
-    # the vault is temporarily unreachable. This is the "non-blocking" guarantee:
-    # AIR Blackbox Gateway cannot cause your AI system to fail.
+    # The gateway connects to the vault once, at startup. Started too early, it
+    # ran without one, and prompts were never stored. If the vault goes down
+    # later the gateway keeps proxying: it cannot make your AI system fail.
     depends_on:
+      minio:
+        condition: service_healthy
       collector:
         condition: service_started
 
@@ -41,8 +47,8 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     environment:
-      - MINIO_ROOT_USER=minioadmin
-      - MINIO_ROOT_PASSWORD=minioadmin
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
     volumes:
       - minio-data:/data
     healthcheck:
@@ -59,6 +65,8 @@ services:
     ports:
       - "127.0.0.1:4317:4317"   # gRPC OTLP
       - "127.0.0.1:4318:4318"   # HTTP OTLP
+    environment:
+      - GENAISAFE_SALT=${GENAISAFE_SALT:-}
     volumes:
       - vault-data:/data/vault
     depends_on:

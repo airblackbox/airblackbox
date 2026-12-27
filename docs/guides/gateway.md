@@ -103,15 +103,19 @@ To re-execute a recorded run against the provider and diff the behavior, use `re
 ## Full stack
 
 ```bash
-git clone https://github.com/airblackbox/air-platform.git
-cd air-platform
-cp .env.example .env      # add OPENAI_API_KEY
-make up                   # running in ~8 seconds
+git clone https://github.com/airblackbox/airblackbox.git
+cd airblackbox
+cp .env.example .env      # optional: gateway key, vault login, alerts
+make up                   # the first run builds two images, so it takes a while
+make status
 ```
 
 * Traces: `localhost:16686` (Jaeger)
-* Metrics: `localhost:9091` (Prometheus)
-* Episodes: `localhost:8081` (Episode Store API)
+* Vault console: `localhost:9001`
+* Metrics: `localhost:9091` (Prometheus), when started with `make up` in `deploy/`
+
+`make test` checks the running stack. This used to be the separate
+`air-platform` repository.
 
 ## Kubernetes
 
