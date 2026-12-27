@@ -28,7 +28,6 @@ air-blackbox comply --scan . -v   # EU AI Act gap analysis
 |---|---|
 | [airblackbox](https://github.com/airblackbox/airblackbox) | Gateway + Python scanner + HMAC audit chain + evidence bundles |
 | [air-trust](https://github.com/airblackbox/air-trust) | Cryptographic trust layer — Ed25519 signed handoffs + tamper-evident chains |
-| [air-platform](https://github.com/airblackbox/air-platform) | Full stack deployment. Gateway + Episode Store + Policy Engine + Jaeger + Prometheus. `make up`. |
 | [air-blackbox-mcp](https://github.com/airblackbox/air-blackbox-mcp) | MCP server — expose audit, replay, and compliance tools to any MCP-compatible agent |
 | [compliance-action](https://github.com/airblackbox/compliance-action) | GitHub Action — run the scanner in any CI pipeline |
 

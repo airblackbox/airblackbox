@@ -206,6 +206,34 @@ jobs:
           curl -fsS localhost:8080/v1/audit/export | jq -e . > /dev/null
           kill $!
 
+  # The Compose stack, started for real.
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest httpx
+      - name: Start the stack
+        run: |
+          docker compose up --build -d --quiet-pull
+          for _ in $(seq 1 30); do
+            curl -sf localhost:8080/health && exit 0
+            sleep 2
+          done
+          exit 1
+      - run: make test
+      - name: The vault is connected and the redaction salt is this machine's own
+        run: |
+          docker compose logs gateway | grep "Vault connected"
+          docker compose exec -T collector sh -c 'test "$(wc -c < /data/vault/.genaisafe-salt)" -eq 64'
+          docker compose ps --status running --services | grep -x collector
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+
   docker:
     runs-on: ubuntu-latest
     steps:

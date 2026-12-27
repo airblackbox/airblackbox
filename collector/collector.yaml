@@ -57,7 +57,8 @@ processors:
     redact:
       mode: hash_and_preview
       preview_chars: 48
-      salt: air-demo-salt
+      # Secret, set by entrypoint.sh. Never write a fixed one here.
+      salt: ${env:GENAISAFE_SALT}
       keys:
         - gen_ai.prompt
         - gen_ai.completion

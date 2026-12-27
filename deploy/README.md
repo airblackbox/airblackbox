@@ -5,8 +5,9 @@
 From the repo root:
 
 ```bash
-cp .env.example .env   # add your OPENAI_API_KEY
-docker compose up
+cp .env.example .env   # optional: gateway key, vault login, alerts
+make up
+make test              # optional: check the running stack (needs pytest and httpx)
 ```
 
 This starts: Gateway (`:8080`), the vault (`:9000`), OTel Collector, Jaeger (`:16686`).
@@ -78,7 +79,7 @@ air-blackbox discover
 air-blackbox replay
 ```
 
-## Make Commands
+## Make Commands in deploy/
 
 ```bash
 make up        # Start full stack
