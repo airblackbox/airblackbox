@@ -19,9 +19,8 @@ import logging
 import os
 import time
 import uuid
-import re
-from datetime import datetime
-from typing import Optional, Dict, Any
+from air_blackbox._time import utcnow
+from typing import Optional, Any
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +52,7 @@ class AirOpenAIWrapper:
         try:
             if not hasattr(self, '_chain'):
                 from air_blackbox.trust.chain import AuditChain
-                self._chain = AuditChain(runs_dir=self.runs_dir)
+                self._chain = AuditChain(runs_dir=self.runs_dir, resume=True)
             self._chain.write(record)
         except Exception:
             # Fallback: write without chain hash
@@ -97,7 +96,7 @@ class _CompletionsProxy:
                          "total": response.usage.total_tokens}
             record = {
                 "version": "1.0.0", "run_id": run_id,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utcnow().isoformat() + "Z",
                 "model": model, "provider": "openai", "type": "llm_call",
                 "tokens": usage, "duration_ms": duration_ms, "status": "success",
             }
@@ -107,7 +106,7 @@ class _CompletionsProxy:
             duration_ms = int((time.time() - start) * 1000)
             record = {
                 "version": "1.0.0", "run_id": run_id,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utcnow().isoformat() + "Z",
                 "model": model, "provider": "openai", "type": "llm_call",
                 "tokens": {}, "duration_ms": duration_ms,
                 "status": "error", "error": str(e)[:500],

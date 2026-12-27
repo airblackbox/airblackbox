@@ -6,7 +6,6 @@ no-op unless explicitly configured.
 
 import asyncio
 import logging
-import os
 
 import pytest
 

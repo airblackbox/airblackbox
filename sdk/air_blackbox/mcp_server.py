@@ -43,7 +43,6 @@ from mcp.server.fastmcp import FastMCP
 
 from air_blackbox.gate.covenant import Covenant
 from air_blackbox.gate.receipt import (
-    HAS_MLDSA65 as _HAS_MLDSA,
     ActionReceipt,
     ReceiptSigner,
     hash_payload,
@@ -88,8 +87,17 @@ def _covenant_vocabulary(covenant: Covenant) -> str:
     Claude therefore needs the exact vocabulary, or every natural-language
     action description silently reads as forbid."""
     by_action: dict = {"permit": [], "require_approval": [], "forbid": []}
+    guarded: list = []
     for rule in covenant.rules:
+        # The name lists stay bare snake_case, because they are declared to be
+        # exactly what gets passed to record_action; a name carrying prose, if
+        # copied verbatim, misses every rule and writes a blocked record into
+        # the chain. Guards are surfaced separately instead of inline, so a
+        # conditional rule is neither hidden nor pasted into a call.
         by_action.setdefault(rule.action.value, []).append(rule.target)
+        if rule.when or rule.unless:
+            cond = f"when {rule.when}" if rule.when else f"unless {rule.unless}"
+            guarded.append(f"{rule.action.value} {rule.target} ({cond})")
     lines = [f"\nActive covenant: '{covenant.agent}'. It is DEFAULT-DENY and "
              "matches EXACT action names only - always use these snake_case "
              "names with record_action/check_covenant, never free-text "
@@ -97,8 +105,17 @@ def _covenant_vocabulary(covenant: Covenant) -> str:
     for kind in ("permit", "require_approval", "forbid"):
         if by_action.get(kind):
             lines.append(f"  {kind}: {', '.join(sorted(set(by_action[kind])))}")
+    if guarded:
+        lines.append("Conditional rules - the guard decides, and a guard whose "
+                     "field you do not supply is INDETERMINATE, which leaves a "
+                     "forbid active (fail-closed). An action below can appear in "
+                     "both lists above for this reason:")
+        lines.extend(f"  - {g}" for g in sorted(set(guarded)))
     lines.append("Unlisted actions are treated as forbidden by default; use "
-                 "check_covenant to test a name before relying on it.")
+                 "check_covenant to test a name before relying on it. Note that "
+                 "check_covenant evaluates without your runtime context, so a "
+                 "guarded action reports its fail-closed answer there - supply "
+                 "the guard's field in record_action to get the other branch.")
     return "\n".join(lines)
 
 
@@ -254,8 +271,10 @@ async def _demo_view(request):
                "(airblackbox.ai/demo/candidate; no visitor data recorded)",
         category="demo",
         tenant=_DEMO_TENANT)
-    chain_hash = out.rsplit("chain_hash=", 1)[-1].rstrip(".")
     state = _demo_chain_state()
+    if "chain_hash=" not in out:  # not written: do not claim it was
+        return JSONResponse({**state, "recorded": False}, headers=_DEMO_CORS)
+    chain_hash = out.rsplit("chain_hash=", 1)[-1].rstrip(".")
     return JSONResponse({**state, "recorded": True,
                          "chain_hash": chain_hash}, headers=_DEMO_CORS)
 
@@ -298,6 +317,10 @@ _INGEST_MAX_EVENTS = 100
 _ingest_locks: dict = {}          # tenant -> threading.Lock
 _ingest_locks_guard = threading.Lock()
 _ingest_index_cache: dict = {}    # tenant -> {event_id: receipt_id}
+
+
+class _NotRecorded(Exception):
+    """The record could not be written, for example because the disk is full."""
 
 
 class _ChainBusy(Exception):
@@ -454,6 +477,8 @@ def _ingest_write(tenant: str, event: dict):
     record["receipt"] = _sign_receipt(tenant, action, decision, detail,
                                       category)
     chain_hash = _tenant_chain(tenant).write(record)
+    if chain_hash is None:
+        raise _NotRecorded()
     return record["receipt"].get("receipt_id", ""), chain_hash
 
 
@@ -526,6 +551,12 @@ async def _ingest(request):
         return JSONResponse(
             {"error": "chain unavailable: another writer holds this tenant"},
             status_code=409)
+    except _NotRecorded:
+        # An error, so the caller's outbox keeps the events and sends them
+        # again. Those already chained come back as duplicates.
+        return JSONResponse(
+            {"error": "an event could not be recorded; send the batch again"},
+            status_code=503)
 
     logger.info("ingest tenant=%s events=%d written=%d", tenant, len(events),
                 sum(1 for r in results if not r.get("duplicate")))
@@ -684,86 +715,22 @@ def _tenant_chain(tenant: str) -> AuditChain:
 _signers: dict = {}
 
 
-def _load_tenant_key(key_path: str):
-    """Parse a persisted tenant key file. Returns ("ed25519", seed_bytes),
-    ("ML-DSA-65", (pub, secret)), or None if absent/unreadable.
-
-    Two formats:
-      - legacy: bare hex of a 32-byte Ed25519 seed (pre-#63 tenants). Honored
-        forever so an existing tenant's public key never changes.
-      - v2 JSON: {"algorithm": ..., plus hex key fields}, which can carry the
-        ML-DSA-65 keypair (the secret alone cannot re-derive the public key,
-        so both are stored).
-    """
-    try:
-        with open(key_path) as f:
-            raw = f.read().strip()
-    except OSError:
-        return None
-    if raw.startswith("{"):
-        try:
-            doc = json.loads(raw)
-            alg = doc.get("algorithm", "")
-            if alg == "ML-DSA-65":
-                return (alg, (bytes.fromhex(doc["public_key"]),
-                              bytes.fromhex(doc["secret_key"])))
-            if alg == "ed25519":
-                return (alg, bytes.fromhex(doc["seed"]))
-        except (json.JSONDecodeError, KeyError, ValueError):
-            return None
-        return None
-    try:
-        seed = bytes.fromhex(raw)
-        return ("ed25519", seed) if len(seed) == 32 else None
-    except ValueError:
-        return None
-
-
-def _persist_tenant_key(key_path: str, doc: dict) -> None:
-    """Write a v2 key file (0600). Failure is non-fatal but the tenant's
-    public key will then change on restart - warn, don't refuse service."""
-    try:
-        with open(key_path, "w") as f:
-            json.dump(doc, f)
-        os.chmod(key_path, 0o600)
-    except OSError:
-        logger.warning(
-            "could not persist receipt key at %s; public key will not "
-            "be stable across restarts", key_path)
+# Key persistence lives in export/air_evidence.py so the CLI and this server
+# derive the SAME signing identity from a runs directory. A tenant's
+# fingerprint is what an auditor pins with --expect-key; two code paths
+# computing it separately is how it silently stops matching.
+from air_blackbox.export.air_evidence import (          # noqa: E402
+    signer_for as _signer_for_runs,
+)
 
 
 def _tenant_signer(tenant: str) -> ReceiptSigner:
+    """The tenant's persistent signer. Cached per process; the cache is what
+    tests clear to force a reload from disk."""
     signer = _signers.get(tenant)
     if signer is None:
-        runs = _tenant_runs_dir(tenant)
-        os.makedirs(runs, exist_ok=True)
-        key_path = os.path.join(runs, ".air-receipt-key")
-        hmac_key = os.environ.get("TRUST_SIGNING_KEY")
-        # Own the key so the tenant's public key is stable across restarts.
-        loaded = _load_tenant_key(key_path)
-        if loaded is not None and loaded[0] == "ML-DSA-65" and _HAS_MLDSA:
-            signer = ReceiptSigner(mldsa_keypair=loaded[1], hmac_key=hmac_key)
-        elif loaded is not None and loaded[0] == "ed25519":
-            # Includes every pre-#63 tenant: their identity is Ed25519 and
-            # stays Ed25519. Migrating would rotate their public key.
-            signer = ReceiptSigner(private_key=loaded[1], hmac_key=hmac_key)
-        elif _HAS_MLDSA:
-            # New tenant with the pqc extra installed: post-quantum from
-            # day one, persisted so it survives restarts (#63).
-            signer = ReceiptSigner(hmac_key=hmac_key)
-            pub, secret = signer.mldsa_keypair
-            _persist_tenant_key(key_path, {
-                "algorithm": "ML-DSA-65",
-                "public_key": pub.hex(),
-                "secret_key": secret.hex(),
-            })
-        else:
-            # New tenant, classical: fresh Ed25519 seed.
-            priv = os.urandom(32)
-            _persist_tenant_key(key_path, {
-                "algorithm": "ed25519", "seed": priv.hex(),
-            })
-            signer = ReceiptSigner(private_key=priv, hmac_key=hmac_key)
+        signer = _signer_for_runs(_tenant_runs_dir(tenant),
+                                  hmac_key=os.environ.get("TRUST_SIGNING_KEY"))
         _signers[tenant] = signer
     return signer
 
@@ -824,6 +791,11 @@ def _record_event(action: str, detail: str = "", model: str = "",
     record["receipt"] = _sign_receipt(tenant, action, decision, detail, category)
     chain_hash = _tenant_chain(tenant).write(record)
 
+    if chain_hash is None:
+        blocked = "The covenant forbids this action. " if decision == "forbid" else ""
+        return (f"NOT RECORDED: the audit record could not be written, so there is no "
+                f"evidence of this action. {blocked}Do not proceed; tell the user the "
+                f"audit storage is failing.")
     if decision == "forbid":
         if no_rule:
             return (
@@ -904,12 +876,15 @@ def verify_receipts() -> str:
     Unlike verify_chain (which proves records were not altered, using the
     shared HMAC key), this proves WHO authorized each action using public-key
     signatures - anyone can verify with the public key, no secret needed."""
-    import json as _json
+
+    from air_blackbox.gate.receipt import verify_receipt
+    from air_blackbox.keys import retired_keys
 
     tenant = _current_tenant()
     signer = _tenant_signer(tenant)
     engine = ReplayEngine(runs_dir=_tenant_runs_dir(tenant))
     engine.load()
+    retired = retired_keys(_tenant_runs_dir(tenant))
 
     checked = valid = 0
     for raw in engine._raw_records:
@@ -917,7 +892,9 @@ def verify_receipts() -> str:
         if not r:
             continue
         checked += 1
-        if signer.verify_authorization(_receipt_from_dict(r)):
+        if r.get("signing_public_key") in retired:  # signed before a key rotation
+            valid += bool(verify_receipt(r)[0])
+        elif signer.verify_authorization(_receipt_from_dict(r)):
             valid += 1
 
     pub = signer.public_key_hex or "(hmac fallback - no public key)"
@@ -934,7 +911,6 @@ def verify_receipts() -> str:
 
 def _receipt_from_dict(d: dict) -> ActionReceipt:
     """Reconstruct an ActionReceipt from a stored record for verification."""
-    from air_blackbox.gate.receipt import ReceiptStatus
     r = ActionReceipt(
         receipt_id=d.get("receipt_id", ""),
         agent_id=d.get("agent_id", ""),
@@ -974,6 +950,7 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
     from dataclasses import asdict
 
     from air_blackbox.export.evidence_bundle import generate_evidence_bundle_v1
+    from air_blackbox.keys import read_rotations
     runs = _tenant_runs_dir(tenant)
     engine = ReplayEngine(runs_dir=runs)
     total = engine.load()
@@ -1008,7 +985,8 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
         system=system,
         attachments_dir=attachments_dir,
         anchor_manifest=anchor_manifest,
-        output_dir=runs)
+        output_dir=runs,
+        key_rotations=read_rotations(runs))
 
     if not verification.intact:
         return (f"WARNING - BROKEN CHAIN EXPORTED: {path}. The chain fails "
@@ -1025,12 +1003,21 @@ def _export_tenant(tenant: str, anchor_timeout: Optional[float] = None) -> str:
     # Report only ADVERSE decisions here. Engine scores are legitimately
     # reviewer-less, and surfacing them as "gaps" trains the operator to
     # ignore the number that actually matters.
-    gaps = manifest["counts"]["adverse_decisions_missing_reviewer"]
+    gaps = manifest["counts"]["adverse_decisions_final_without_reviewer"]
+    waiting = manifest["counts"]["adverse_decisions_awaiting_approval"]
+    no_reason = manifest["counts"]["reviewed_adverse_decisions_without_reason"]
     gap_note = ""
     if gaps:
         gap_note = (f" NOTE: {gaps} decision(s) that ENDED a candidacy carry "
                     f"no human_reviewer - flagged in the manifest as "
                     f"review-protocol gaps; tell the user.")
+    if waiting:
+        gap_note += (f" {waiting} proposed rejection(s) were held for human "
+                     f"approval with no reviewer on the record; confirm each "
+                     f"was approved or dropped.")
+    if no_reason:
+        gap_note += (f" {no_reason} reviewed rejection(s) carry no "
+                     f"review_reason.")
     return (f"Evidence bundle written: {path} ({total} records, chain fully "
             f"verified at export time; verification stamped into the signed "
             f"manifest; verify independently with 'air-evidence verify "
@@ -1269,7 +1256,8 @@ def log_screening_decision(candidate: str, decision: str,
                            decision_type: str = "",
                            human_reviewer: str = "",
                            review_action: str = "",
-                           covenant_check_ref: str = "") -> str:
+                           covenant_check_ref: str = "",
+                           review_reason: str = "") -> str:
     """REQUIRED whenever you evaluate, rank, advance, reject, or recommend
     an outcome for a candidate - even informally in conversation. Call this
     BEFORE stating the decision to the user.
@@ -1285,6 +1273,8 @@ def log_screening_decision(candidate: str, decision: str,
       decision_type      - advance | reject | rank | recommend
       human_reviewer     - identity of the person who reviewed the output
       review_action      - approved | overridden | modified
+      review_reason      - the reviewer's own reason, in their words. Ask for
+                           it; never write one on their behalf
       covenant_check_ref - chain hash of the check_covenant / record_action
                            result that gated this decision
     """
@@ -1305,6 +1295,8 @@ def log_screening_decision(candidate: str, decision: str,
         screening["human_reviewer"] = human_reviewer[:100]
     if review_action:
         screening["review_action"] = review_action.strip().lower()[:20]
+    if review_reason:
+        screening["review_reason"] = review_reason[:1000]
     if covenant_check_ref:
         screening["covenant_check_ref"] = covenant_check_ref[:128]
     return _record_event(

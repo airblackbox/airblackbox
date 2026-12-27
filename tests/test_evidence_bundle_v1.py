@@ -135,6 +135,9 @@ def test_manifest_shape_and_counts(bundle):
         "human_approvals": 1,
         "adverse_decisions": 1,
         "adverse_decisions_missing_reviewer": 0,
+        "adverse_decisions_final_without_reviewer": 0,
+        "adverse_decisions_awaiting_approval": 0,
+        "reviewed_adverse_decisions_without_reason": 1,
         "engine_outputs_without_reviewer": 1,
         "screening_decisions_missing_reviewer": 1}
     assert manifest["frameworks"] == ["CO-SB26-189"]
@@ -224,6 +227,9 @@ def test_resigned_manifest_count_lie_fails_check5(bundle, signer):
 @pytest.mark.parametrize("field", [
     "adverse_decisions_missing_reviewer",
     "adverse_decisions",
+    "adverse_decisions_final_without_reviewer",
+    "adverse_decisions_awaiting_approval",
+    "reviewed_adverse_decisions_without_reason",
     "engine_outputs_without_reviewer",
 ])
 def test_resigned_adverse_count_lie_fails_check5(bundle, signer, field):
@@ -562,6 +568,51 @@ def test_adverse_and_engine_reviewer_gaps_are_counted_separately(signer,
     assert c["engine_outputs_without_reviewer"] == 3
     # The coarse total keeps its old meaning for readers of older bundles.
     assert c["screening_decisions_missing_reviewer"] == 5
+
+
+def _held(**screening):
+    return {**_screening("reject_candidate"), "covenant_decision": "require_approval",
+            "screening": {"decision_type": "reject", **screening}}
+
+
+def test_a_rejection_held_for_approval_is_not_an_unreviewed_one(signer,
+                                                                tmp_path):
+    from air_blackbox.export.evidence_bundle import generate_evidence_bundle_v1
+    final = {**_screening("reject_candidate"), "covenant_decision": "permit"}
+    records = [
+        _held(),                                             # waiting
+        _held(human_reviewer="dana", review_reason="no licence"),  # complete
+        _held(human_reviewer="dana"),                        # reviewed, no reason
+        final,                                               # THE gap
+        _screening("reject_candidate"),                      # no policy: THE gap
+    ]
+    _, manifest = generate_evidence_bundle_v1(
+        records, "t", signer, {"intact": True, "verified_records": len(records)},
+        output_dir=str(tmp_path))
+    c = manifest["counts"]
+    assert c["adverse_decisions"] == 5
+    assert c["adverse_decisions_awaiting_approval"] == 1
+    assert c["adverse_decisions_final_without_reviewer"] == 2
+    assert c["reviewed_adverse_decisions_without_reason"] == 1
+    # Older verifiers recompute this one, so it must stay the total.
+    assert c["adverse_decisions_missing_reviewer"] == 3
+
+
+def test_a_bundle_from_before_the_new_counts_still_verifies(bundle, signer):
+    path, _ = bundle
+    with zipfile.ZipFile(path) as zf:
+        manifest = json.loads(zf.read("manifest.json"))
+    for k in ("adverse_decisions_final_without_reviewer",
+              "adverse_decisions_awaiting_approval",
+              "reviewed_adverse_decisions_without_reason"):
+        del manifest["counts"][k]
+    digest = hashlib.sha256(canonical_manifest_bytes(manifest)).hexdigest()
+    manifest["signature"]["signed_digest"] = digest
+    manifest["signature"]["value"] = signer.sign(bytes.fromhex(digest))
+    _rewrite_member(path, "manifest.json", json.dumps(manifest, indent=2))
+    out = io.StringIO()
+    verify_bundle(path, out=out)
+    assert "1 reviewed rejection(s) with no reason recorded" in out.getvalue()
 
 
 def test_decision_type_reject_counts_as_adverse_whatever_the_action_name(

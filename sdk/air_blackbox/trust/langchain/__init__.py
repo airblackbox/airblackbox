@@ -23,8 +23,7 @@ import time
 import uuid
 import os
 import re
-from datetime import datetime
-from typing import Any, Optional
+from air_blackbox._time import utcnow
 
 try:
     from langchain_core.callbacks import BaseCallbackHandler
@@ -79,7 +78,7 @@ class AirLangChainHandler(BaseCallbackHandler):
         self._current_run = {
             "run_id": str(uuid.uuid4()),
             "trace_id": kwargs.get("run_id", uuid.uuid4()).hex[:16] if kwargs.get("run_id") else uuid.uuid4().hex[:16],
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "model": serialized.get("kwargs", {}).get("model_name", 
                      serialized.get("kwargs", {}).get("model", "unknown")),
             "provider": self._guess_provider(serialized),
@@ -149,7 +148,7 @@ class AirLangChainHandler(BaseCallbackHandler):
         record = {
             "version": "1.0.0",
             "run_id": str(uuid.uuid4()),
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "tool_call",
             "tool_name": tool_name,
             "status": "started",
@@ -170,7 +169,7 @@ class AirLangChainHandler(BaseCallbackHandler):
         record = {
             "version": "1.0.0",
             "run_id": str(uuid.uuid4()),
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "tool_error",
             "error": str(error)[:500],
             "status": "error",
@@ -187,7 +186,7 @@ class AirLangChainHandler(BaseCallbackHandler):
                 self._pii_alerts.append({
                     "type": pii_type,
                     "count": len(matches),
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
 
     def _scan_injection(self, text: str):
@@ -196,7 +195,7 @@ class AirLangChainHandler(BaseCallbackHandler):
             if re.search(pattern, text_lower):
                 self._injection_alerts.append({
                     "pattern": pattern,
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
 
     def _write_record(self, record: dict):
@@ -204,7 +203,7 @@ class AirLangChainHandler(BaseCallbackHandler):
         try:
             if not hasattr(self, '_chain'):
                 from air_blackbox.trust.chain import AuditChain
-                self._chain = AuditChain(runs_dir=self.runs_dir)
+                self._chain = AuditChain(runs_dir=self.runs_dir, resume=True)
             self._chain.write(record)
         except Exception:
             # Fallback: write without chain hash

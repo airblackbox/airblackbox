@@ -43,6 +43,7 @@ Usage:
     )
 """
 
+from air_blackbox._time import utcnow
 import json
 import os
 import logging
@@ -118,6 +119,7 @@ class Gate:
         self._chain = AuditChain(
             runs_dir=self._runs_dir,
             signing_key=hmac_key,
+            resume=True,
         )
 
         # In-memory receipt index for delegation chain lookups
@@ -309,11 +311,10 @@ class Gate:
         Returns:
             The sealed receipt
         """
-        from datetime import datetime
 
         receipt.result_hash = hash_result(result) if result is not None else ""
         receipt.result_status = status
-        receipt.sealed_at = datetime.utcnow().isoformat() + "Z"
+        receipt.sealed_at = utcnow().isoformat() + "Z"
         receipt.status = ReceiptStatus.SEALED if status == "success" else ReceiptStatus.FAILED
 
         # Sign the seal

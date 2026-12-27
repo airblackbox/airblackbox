@@ -153,9 +153,12 @@ func (br BatchResult) Text() string {
 		}
 	}
 
+	if br.Errored > 0 {
+		out += fmt.Sprintf("\nINCOMPLETE: %d of %d traces could not be replayed\n", br.Errored, br.TotalTraces)
+	}
 	if br.OverallDrift {
 		out += "\nOVERALL: DRIFT DETECTED\n"
-	} else {
+	} else if br.Replayed > 0 {
 		out += "\nOVERALL: NO DRIFT\n"
 	}
 
@@ -194,6 +197,9 @@ func loadAllRecords(dir string) ([]recordEntry, error) {
 		if err != nil {
 			// Skip malformed files but don't abort the whole batch.
 			continue
+		}
+		if rec.Status == "blocked" {
+			continue // never reached the provider: there is no answer to compare
 		}
 		records = append(records, recordEntry{path: path, rec: rec})
 	}

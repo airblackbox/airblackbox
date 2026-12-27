@@ -1,7 +1,6 @@
 """Tests for AIR Blackbox prompt injection detection module."""
 
-import pytest
-from air_blackbox.injection import InjectionDetector, InjectionResult
+from air_blackbox.injection import InjectionDetector
 
 
 class TestInjectionDetector:

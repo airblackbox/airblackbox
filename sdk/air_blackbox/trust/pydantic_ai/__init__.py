@@ -1,12 +1,15 @@
 """
-AIR Blackbox Trust Layer skeleton for Pydantic AI.
+AIR Blackbox trust layer for Pydantic AI.
 
-This is intentionally small for the issue #24 design checkpoint:
-capture_run_messages() is useful for message and failure capture, but it
-cannot provide transparent attachment by itself. The wrapper below provides
-transparent AirTrust().attach(agent) behavior by intercepting public run
-methods and delegating all other attributes. OpenTelemetry instrumentation
-remains the likely full-adapter mechanism for model/tool lifecycle details.
+AirTrust().attach(agent) returns a wrapper that records each run and passes
+everything else through to the agent. capture_run_messages() supplies the
+messages, also when a run fails; an OpenTelemetry span processor supplies
+model and tool details without replacing your tracer provider.
+
+Records hold the conversation as text: the input, messages, tool arguments and
+results, and output, each shortened. Personal data in them is flagged, not
+removed. Fields with secret-looking names are left out; secrets written inside
+the text are not.
 """
 
 import dataclasses
@@ -246,7 +249,7 @@ class AirPydanticAITrust:
 class AirPydanticAIAgentWrapper:
     """Transparent wrapper around a Pydantic AI Agent.
 
-    The skeleton only wraps run_sync() and async run(). All run-specific state
+    This wraps run_sync() and async run(). All run-specific state
     is kept local to each invocation so concurrent runs cannot share records.
     """
 
@@ -268,7 +271,7 @@ class AirPydanticAIAgentWrapper:
         self._otel = _resolve_otel_instrumentation(self._agent)
 
     def run_sync(self, *args, **kwargs):
-        """Run the wrapped agent synchronously and write one skeleton event."""
+        """Run the wrapped agent synchronously and record it."""
         from pydantic_ai import capture_run_messages
 
         started = time.time()
@@ -303,7 +306,7 @@ class AirPydanticAIAgentWrapper:
         return result
 
     async def run(self, *args, **kwargs):
-        """Run the wrapped agent asynchronously and write one skeleton event."""
+        """Run the wrapped agent asynchronously and record it."""
         from pydantic_ai import capture_run_messages
 
         started = time.time()
@@ -718,7 +721,8 @@ def _result_usage(result: Any) -> Any:
     if result is None:
         return None
     usage = getattr(result, "usage", None)
-    if callable(usage):
+    # A method in older versions; newer ones return the usage itself.
+    if callable(usage) and not hasattr(usage, "input_tokens"):
         try:
             return usage()
         except TypeError:

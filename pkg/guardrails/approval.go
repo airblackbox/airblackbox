@@ -29,12 +29,13 @@ type ApprovalResponse struct {
 // RequestApproval sends a violation to the approval webhook and waits for a decision.
 // Returns (approved, error).
 //
-// If approval is disabled, returns (true, nil) — everything is allowed.
+// If approval is disabled, returns (false, nil): nobody can override the
+// block, so the guardrail's default (block) stands.
 // If the webhook is unreachable or times out, returns (cfg.FallbackAllow, nil).
 // Only rules listed in cfg.Rules trigger the approval flow.
 func RequestApproval(ctx context.Context, cfg ApprovalConfig, v *Violation) (bool, error) {
 	if !cfg.Enabled || cfg.WebhookURL == "" {
-		return true, nil // approval disabled, fall through
+		return false, nil // approval disabled: no override, so the default block stands
 	}
 
 	// Check if this rule requires approval.

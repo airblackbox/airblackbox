@@ -22,8 +22,9 @@ FROM alpine:3.19
 RUN apk add --no-cache ca-certificates
 COPY --from=builder /build/build/air-collector /usr/local/bin/air-collector
 COPY collector.yaml /etc/otel/collector.yaml
+COPY entrypoint.sh /etc/otel/entrypoint.sh
 
 EXPOSE 4317 4318
 
-ENTRYPOINT ["air-collector"]
+ENTRYPOINT ["/bin/sh", "/etc/otel/entrypoint.sh"]
 CMD ["--config=/etc/otel/collector.yaml"]

@@ -20,9 +20,8 @@ import re
 import os
 import uuid
 import time
-from datetime import datetime
+from air_blackbox._time import utcnow
 from dataclasses import dataclass, field
-from typing import Optional, Callable
 
 
 @dataclass
@@ -37,7 +36,7 @@ class ValidationResult:
 
     def __post_init__(self):
         if not self.timestamp:
-            self.timestamp = datetime.utcnow().isoformat() + "Z"
+            self.timestamp = utcnow().isoformat() + "Z"
 
 
 @dataclass
@@ -52,7 +51,7 @@ class ValidationReport:
 
     def __post_init__(self):
         if not self.timestamp:
-            self.timestamp = datetime.utcnow().isoformat() + "Z"
+            self.timestamp = utcnow().isoformat() + "Z"
 
     def to_dict(self) -> dict:
         return {
@@ -147,7 +146,7 @@ class ContentPolicyRule(ValidationRule):
         for pattern in self.blocked_patterns:
             if re.search(pattern, content):
                 return ValidationResult(self.name, False, self.severity,
-                    f"Content policy violation: dangerous pattern detected.",
+                    "Content policy violation: dangerous pattern detected.",
                     details={"pattern": pattern})
         return ValidationResult(self.name, True, "info",
             "Content policy check passed.")

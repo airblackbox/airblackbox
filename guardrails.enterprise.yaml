@@ -3,6 +3,14 @@
 ## Locked down for high-security environments. No data leaves this machine.
 ## Deploy inside client VPS / on-prem with docker-compose.enterprise.yaml.
 
+## The gateway blocks only sessions your agent names with the X-Session-ID
+## header, one per conversation or task. Without it, all traffic that uses an
+## API key looks like one session, so limits are logged and alerted only.
+##
+## Counting: a tool call repeats when it has the same name and arguments. A
+## prompt repeats when the user sends it again, not while the agent works.
+## A session over its budget stays blocked until it is idle for 5 minutes.
+
 budgets:
   max_session_tokens: 80000
   max_session_cost_usd: 25

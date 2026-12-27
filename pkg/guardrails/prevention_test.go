@@ -22,8 +22,8 @@ func TestPIIBlockSSN(t *testing.T) {
 		},
 	}
 
-	result := EvaluatePrevention(cfg, []byte(`{"model":"gpt-4","messages":[]}`),
-		"My SSN is 123-45-6789", nil, "gpt-4", 0)
+	result := EvaluatePrevention(cfg, []byte(`{"model":"gpt-4","messages":[{"role":"user","content":"My SSN is 123-45-6789"}]}`),
+		nil, "gpt-4", 0)
 
 	if !result.Blocked {
 		t.Fatal("expected request to be blocked for SSN")
@@ -43,7 +43,7 @@ func TestPIIRedactEmail(t *testing.T) {
 
 	body := `{"model":"gpt-4","messages":[{"role":"user","content":"Contact me at alice@example.com"}]}`
 	result := EvaluatePrevention(cfg, []byte(body),
-		"Contact me at alice@example.com", nil, "gpt-4", 0)
+		nil, "gpt-4", 0)
 
 	if result.Blocked {
 		t.Fatal("expected request NOT to be blocked in redact mode")
@@ -144,7 +144,7 @@ func TestToolAllToolsBlocked(t *testing.T) {
 	}
 
 	result := EvaluatePrevention(cfg, []byte(`{"model":"gpt-4","messages":[]}`),
-		"hello", []string{"dangerous_tool", "risky_tool"}, "gpt-4", 0)
+		[]string{"dangerous_tool", "risky_tool"}, "gpt-4", 0)
 
 	if !result.Blocked {
 		t.Fatal("expected request to be blocked when all tools are filtered")
@@ -263,7 +263,7 @@ func TestPreventionModelDowngradeIntegration(t *testing.T) {
 	}
 
 	body := `{"model":"gpt-4","messages":[{"role":"user","content":"hello"}]}`
-	result := EvaluatePrevention(cfg, []byte(body), "hello", nil, "gpt-4", 50_000_000)
+	result := EvaluatePrevention(cfg, []byte(body), nil, "gpt-4", 50_000_000)
 
 	if result.Blocked {
 		t.Fatal("should not block, should downgrade")
@@ -286,7 +286,7 @@ func TestPreventionModelDowngradeIntegration(t *testing.T) {
 }
 
 func TestPreventionNilConfig(t *testing.T) {
-	result := EvaluatePrevention(nil, []byte(`{}`), "hello", nil, "gpt-4", 0)
+	result := EvaluatePrevention(nil, []byte(`{}`), nil, "gpt-4", 0)
 	if result.Blocked {
 		t.Fatal("nil config should not block")
 	}
@@ -369,8 +369,8 @@ func TestApprovalDisabled(t *testing.T) {
 	cfg := ApprovalConfig{Enabled: false}
 	v := &Violation{Rule: "token_budget", SessionID: "test", Message: "test"}
 	approved, _ := RequestApproval(context.Background(), cfg, v)
-	if !approved {
-		t.Fatal("disabled approval should allow")
+	if approved {
+		t.Fatal("disabled approval must not override the block")
 	}
 }
 

@@ -43,15 +43,18 @@ import base64
 import hashlib
 import hmac as hmac_mod
 import json
+import os
 import sys
 import zipfile
 from typing import Any, Dict, List
 
 from air_blackbox.export.evidence_bundle import (
+    ROTATIONS_MEMBER,
     V1_MAPPING_PREFIX,
     V1_REQUIRED_FILES,
     canonical_manifest_bytes,
     categorize_record,
+    adverse_review_counts,
     is_adverse_decision,
 )
 from air_blackbox.anchor.head import head_over_entries
@@ -92,6 +95,69 @@ def _fail(check: int, message: str) -> None:
 def _read(zf: zipfile.ZipFile, name: str) -> bytes:
     with zf.open(name) as f:
         return f.read()
+
+
+class _DuplicateKey(ValueError):
+    def __init__(self, key: str):
+        super().__init__(key)
+        self.key = key
+
+
+def _unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise _DuplicateKey(key)
+        out[key] = value
+    return out
+
+
+def _loads(data, what: str, check: int):
+    """json.loads that refuses what readers could disagree about.
+
+    A repeated key is legal JSON with no defined meaning: Python keeps the
+    last value, other readers the first. The manifest's signature covers the
+    manifest as parsed, so a forged first value beside a genuine last one
+    would verify here while another tool showed the forgery. Nesting deeper
+    than this interpreter can parse is refused rather than allowed to crash
+    the verifier with a traceback.
+    """
+    try:
+        return json.loads(data, object_pairs_hook=_unique_pairs)
+    except _DuplicateKey as e:
+        _fail(check, f"{what} repeats the key {e.key!r}. JSON readers disagree "
+                     "about which value counts, so what the signature covers "
+                     "and what a reader sees could differ")
+    except RecursionError:
+        _fail(check, f"{what} is nested too deeply to verify")
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        _fail(check, f"{what} is not valid JSON: {e}")
+
+
+def _framing_problem(path: str) -> str | None:
+    """Bytes before or after the archive, which zipfile quietly tolerates.
+
+    A bundle is exactly one ZIP: its first member at offset 0 and its
+    end-of-central-directory record (plus any comment it declares) at the end
+    of the file. Anything else means the file was extended after it was
+    written: an appended payload, or a prepended document that makes the
+    file a polyglot another program opens as something else.
+    """
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        head = f.read(4)
+        f.seek(max(0, size - (65535 + 22)))
+        tail = f.read()
+    if head != b"PK\x03\x04":
+        return "the file does not begin with the archive (bytes were added before it)"
+    at = tail.rfind(b"PK\x05\x06")
+    if at < 0 or len(tail) - at < 22:
+        return "the archive's end record is missing"
+    comment_len = int.from_bytes(tail[at + 20:at + 22], "little")
+    extra = len(tail) - (at + 22 + comment_len)
+    if extra:
+        return f"{extra} bytes follow the end of the archive"
+    return None
 
 
 def _ed25519_verify(public_key_raw: bytes, signature_hex: str,
@@ -156,6 +222,39 @@ def _fingerprint(alg: str, pub_hex: str) -> str:
     return f"{alg}:{hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()[:16]}"
 
 
+def _follow_rotations(blob: bytes, manifest_pubkey_hex: str | None):
+    """Walk the bundle's signed key handovers (air-blackbox keys rotate) and
+    return the retired keys they vouch for: (public key hexes, fingerprints).
+
+    Each handover must be signed by both its old and its new key, each must
+    start where the one before it ended, and the last must end at the key
+    that signed this manifest. Anything less fails check 2: a trail that
+    does not reach this bundle's key vouches for nothing in it.
+    """
+    from air_blackbox.keys import verify_rotation
+
+    keys: List[str] = []
+    fingerprints: List[str] = []
+    previous_to = None
+    lines = [ln for ln in blob.decode("utf-8", "replace").splitlines() if ln.strip()]
+    for n, line in enumerate(lines, 1):
+        record = _loads(line, f"{ROTATIONS_MEMBER} line {n}", 2)
+        ok, problems = verify_rotation(record)
+        if not ok:
+            _fail(2, f"key handover {n} does not verify: {'; '.join(problems)}")
+        statement = record["statement"]
+        if previous_to is not None and statement["from"]["public_key"].lower() != previous_to:
+            _fail(2, f"key handover {n} does not start from the key handover "
+                     f"{n - 1} handed to")
+        keys.append(statement["from"]["public_key"].lower())
+        fingerprints.append(statement["from"]["fingerprint"])
+        previous_to = statement["to"]["public_key"].lower()
+    if previous_to is None or previous_to != (manifest_pubkey_hex or "").lower():
+        _fail(2, "the key handovers do not end at the key that signed this "
+                 "bundle, so they vouch for none of its receipts")
+    return keys, fingerprints
+
+
 def verify_bundle(path: str, hmac_key: str | None = None,
                   tsa_cacert: str | None = None,
                   expect_key: str | None = None,
@@ -163,7 +262,22 @@ def verify_bundle(path: str, hmac_key: str | None = None,
                   rekor_server: str | None = None,
                   out=sys.stdout) -> Dict[str, Any]:
     """Run all six checks. Returns a summary dict; raises
-    VerificationFailure on the first failed check.
+    VerificationFailure on the first failed check."""
+    try:
+        return _verify_bundle(path, hmac_key, tsa_cacert, expect_key,
+                              rekor_verify, rekor_server, out)
+    except RecursionError:
+        # Records nested deeper than this interpreter can re-serialise (the
+        # TypeScript writer allows more depth than Python's default limit).
+        raise VerificationFailure(
+            3, "a record is nested too deeply to verify") from None
+
+
+def _verify_bundle(path: str, hmac_key: str | None,
+                   tsa_cacert: str | None, expect_key: str | None,
+                   rekor_verify: bool, rekor_server: str | None,
+                   out) -> Dict[str, Any]:
+    """The six checks; see verify_bundle.
 
     Check 6 (external anchor) is what defeats an operator rewrite: it
     re-derives the key-free chain head over the records and checks it against
@@ -177,6 +291,13 @@ def verify_bundle(path: str, hmac_key: str | None = None,
         zf = zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile) as e:
         _fail(1, f"cannot open bundle: {e}")
+    framing = _framing_problem(path)
+    # zipfile re-bases member offsets when data precedes the archive, so a
+    # prepended ZIP (which starts with a valid header too) shows up here.
+    if framing is None and min((i.header_offset for i in zf.infolist()), default=0) != 0:
+        framing = "the file does not begin with the archive (bytes were added before it)"
+    if framing:
+        _fail(1, f"not a single archive: {framing}")
     bad = zf.testzip()
     if bad is not None:
         _fail(1, f"corrupt member in ZIP: {bad}")
@@ -209,10 +330,9 @@ def verify_bundle(path: str, hmac_key: str | None = None,
     print("[1/6] ZIP integrity and layout: OK", file=out)
 
     # ---- Check 2: manifest signature + per-file digests -------------------
-    try:
-        manifest = json.loads(_read(zf, "manifest.json"))
-    except json.JSONDecodeError as e:
-        _fail(2, f"manifest.json is not valid JSON: {e}")
+    manifest = _loads(_read(zf, "manifest.json"), "manifest.json", 2)
+    if not isinstance(manifest, dict):
+        _fail(2, "manifest.json is not a JSON object")
     sig = manifest.get("signature") or {}
     digest = hashlib.sha256(canonical_manifest_bytes(manifest)).hexdigest()
     if digest != sig.get("signed_digest"):
@@ -301,6 +421,11 @@ def verify_bundle(path: str, hmac_key: str | None = None,
         _fail(2, "bundle contains file(s) the manifest does not list, so the "
                  "signature does not cover them - added after signing: "
                  f"{', '.join(unsigned)}")
+    # The digests prove these bytes are the ones signed; the bytes must also
+    # mean one thing to every reader. Check 3 parses the records and chain.
+    for fname in sorted(signed_files):
+        if fname.endswith(".json") and fname not in ("verification/chain.json",):
+            _loads(_read(zf, fname), fname, 2)
     # A valid signature proves internal consistency, NOT provenance: the key it
     # is checked against travels inside the bundle, so anyone can mint a key,
     # assemble records of their choosing, and sign them. Pinning the expected
@@ -314,19 +439,50 @@ def verify_bundle(path: str, hmac_key: str | None = None,
     # fingerprint to a bare algorithm name, which is the value --expect-key
     # is compared against.
     fingerprint = _fingerprint(alg, manifest_pubkey_hex or "")
+    # Records written before a key rotation carry the retired key. The signed
+    # handovers say which retired keys this bundle's key succeeded.
+    retired_keys: List[str] = []
+    retired_fingerprints: List[str] = []
+    if ROTATIONS_MEMBER in signed_files:
+        # A handover vouches for retired keys only on behalf of the key it
+        # ends at, so that key must be what signed this manifest. An
+        # HMAC-signed manifest was signed by whoever holds --key, and the
+        # bundled public key signed nothing: a copied genuine handover there
+        # would lend a pinned identity to someone else's bundle.
+        if alg not in ("ed25519", "ML-DSA-65"):
+            _fail(2, f"the bundle carries key handovers but its manifest is "
+                     f"{alg}-signed; handovers count only in a bundle signed "
+                     "by the key they end at")
+        retired_keys, retired_fingerprints = _follow_rotations(
+            _read(zf, ROTATIONS_MEMBER), manifest_pubkey_hex)
     signer_pinned = False
+    pinned_via = None
     if expect_key:
         want = expect_key.strip().lower()
-        got = fingerprint.lower()
-        # Accept either the full "alg:hex" form or the bare hex portion.
-        if want not in (got, got.split(":")[-1]):
-            _fail(2, f"signer mismatch: bundle is signed by {fingerprint}, "
-                     f"expected {expect_key}. This bundle was not issued by "
-                     "the party you pinned.")
+
+        def _matches(fp: str) -> bool:
+            # Accept either the full "alg:hex" form or the bare hex portion.
+            return want in (fp.lower(), fp.lower().split(":")[-1])
+
+        if not _matches(fingerprint):
+            # A key you pinned before a rotation carries forward: it signed
+            # the handover to this bundle's key itself.
+            pinned_via = next((fp for fp in retired_fingerprints if _matches(fp)), None)
+            if pinned_via is None:
+                _fail(2, f"signer mismatch: bundle is signed by {fingerprint}, "
+                         f"expected {expect_key}. This bundle was not issued by "
+                         "the party you pinned.")
         signer_pinned = True
     print(f"[2/6] Manifest signature ({alg}) and "
           f"{len(manifest.get('files') or {})} file digests: OK", file=out)
-    if signer_pinned:
+    if retired_keys:
+        print(f"      key handovers: {len(retired_keys)}, each signed by its old "
+              f"and new key, ending at {fingerprint}", file=out)
+    if pinned_via:
+        print(f"      signer pinned as {pinned_via} and carried forward by a "
+              f"signed handover to {fingerprint}. Pin {fingerprint} from now on.",
+              file=out)
+    elif signer_pinned:
         print(f"      signer pinned and matched: {fingerprint}", file=out)
     else:
         print(f"      signer NOT pinned: this bundle is signed by "
@@ -340,11 +496,9 @@ def verify_bundle(path: str, hmac_key: str | None = None,
             _read(zf, "records/actions.jsonl").decode().splitlines()):
         if not line.strip():
             continue
-        try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError:
-            _fail(3, f"records/actions.jsonl line {i + 1} is not valid JSON")
-    chain_doc = json.loads(_read(zf, "verification/chain.json"))
+        records.append(_loads(line, f"records/actions.jsonl line {i + 1}", 3))
+    chain_doc = _loads(_read(zf, "verification/chain.json"),
+                       "verification/chain.json", 3)
     stamped = chain_doc.get("verification_at_export") or {}
     if stamped.get("intact") is False:
         _fail(3, "the bundle's own chain verification recorded the chain as "
@@ -383,6 +537,10 @@ def verify_bundle(path: str, hmac_key: str | None = None,
 
     # ---- Check 4: per-record receipts -------------------------------------
     checked = 0
+    by_retired_key = 0
+    # The bundle's own key, plus any retired key a verified handover leads
+    # from (check 2). No other key may sign a receipt here.
+    accepted_keys = {manifest_pubkey_hex, *retired_keys} if manifest_pubkey_hex else set()
     for i, rec in enumerate(records):
         receipt = rec.get("receipt")
         if not receipt:
@@ -395,9 +553,10 @@ def verify_bundle(path: str, hmac_key: str | None = None,
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) "
                          "lacks a key or signature")
             # Anchor authenticity to the bundle's signing key: a receipt must
-            # be signed by the SAME key that signed the manifest, otherwise
-            # "all signatures valid" would certify nothing about who signed.
-            if manifest_pubkey_hex and pub_hex.lower() != manifest_pubkey_hex:
+            # be signed by the SAME key that signed the manifest (or a key it
+            # verifiably succeeded), otherwise "all signatures valid" would
+            # certify nothing about who signed.
+            if manifest_pubkey_hex and pub_hex.lower() not in accepted_keys:
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) is "
                          "signed by a key other than the bundle's signing key")
             if not _ed25519_verify(bytes.fromhex(pub_hex), sig_hex,
@@ -415,8 +574,8 @@ def verify_bundle(path: str, hmac_key: str | None = None,
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) "
                          "lacks a key or signature")
             # Same authenticity anchor as ed25519: the receipt key must be
-            # the bundle's signing key.
-            if manifest_pubkey_hex and pub_hex.lower() != manifest_pubkey_hex:
+            # the bundle's signing key, or a key it verifiably succeeded.
+            if manifest_pubkey_hex and pub_hex.lower() not in accepted_keys:
                 _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) is "
                          "signed by a key other than the bundle's signing key")
             if not mldsa_verify(bytes.fromhex(pub_hex), _auth_payload(receipt),
@@ -436,6 +595,9 @@ def verify_bundle(path: str, hmac_key: str | None = None,
             _fail(4, f"receipt at index {i} (run_id={rec.get('run_id')}) has "
                      f"unsupported signing method '{method}'")
         checked += 1
+        if (method != "hmac-sha256" and manifest_pubkey_hex
+                and pub_hex.lower() != manifest_pubkey_hex):
+            by_retired_key += 1
     # "all signatures valid" over zero receipts certifies nothing. Records
     # without a receipt are skipped above, so a bundle where none carry one
     # passed this check while establishing no authorship whatsoever. Gateway
@@ -448,6 +610,9 @@ def verify_bundle(path: str, hmac_key: str | None = None,
     else:
         print(f"[4/6] Receipts: {checked}/{len(records)} records carry a "
               f"receipt, all signatures valid", file=out)
+    if by_retired_key:
+        print(f"      {by_retired_key} of them signed by a retired key, accepted "
+              "through the signed handover", file=out)
 
     # ---- Check 5: manifest counts match reality ---------------------------
     cats = [categorize_record(r) for r in records]
@@ -486,10 +651,26 @@ def verify_bundle(path: str, hmac_key: str | None = None,
     # A manifest that simply omits a count cannot be checked against the
     # records, so an omitted compliance count is itself a finding.
     undeclared = sorted(k for k in actual if k not in declared)
+    # Added in 1.19.0: checked when declared, but an older bundle that lacks
+    # them is not at fault. Their values are printed from the records either way.
+    review = adverse_review_counts(adverse)
+    for k, v in review.items():
+        if k in declared and declared[k] != v:
+            _fail(5, f"count mismatch for '{k}': manifest says "
+                     f"{declared[k]}, records show {v}")
     if undeclared:
         _fail(5, "manifest omits count(s) the records support, so its summary "
                  f"cannot be checked: {', '.join(undeclared)}")
     print("[5/6] Counts: manifest matches records", file=out)
+    for key, text in (
+            ("adverse_decisions_final_without_reviewer",
+             "rejection(s) with no named human reviewer"),
+            ("adverse_decisions_awaiting_approval",
+             "rejection(s) held for approval, no reviewer on the record"),
+            ("reviewed_adverse_decisions_without_reason",
+             "reviewed rejection(s) with no reason recorded")):
+        if review[key]:
+            print(f"      To ask about: {review[key]} {text}", file=out)
 
     # ---- Check 6: external anchor (operator-rewrite detection) -------------
     # The manifest carries the anchor (it is inside the signed manifest, so an
@@ -532,7 +713,8 @@ def verify_bundle(path: str, hmac_key: str | None = None,
                   f"verified ({detail}). Supply --tsa-cacert (or run with "
                   "network access) to check the timestamp.", file=out)
     else:
-        gap = anchor.get("error") or anchor.get("status") or "no anchor recorded"
+        gap = (anchor.get("error") or anchor.get("reason")
+               or anchor.get("status") or "no anchor recorded")
         print("[6/6] External anchor: NONE - this bundle is not anchored "
               f"({gap}), so an operator rewrite of the records cannot be "
               "detected by this verifier. The signature and chain checks above "
@@ -589,6 +771,8 @@ def verify_bundle(path: str, hmac_key: str | None = None,
             "counts": actual, "anchor": anchor_state,
             "public_log": public_log_state,
             "receipts_checked": checked,
+            "key_rotations": len(retired_keys),
+            "receipts_by_retired_key": by_retired_key,
             "bundle_id": manifest.get("bundle_id", "")}
 
 

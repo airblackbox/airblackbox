@@ -40,6 +40,10 @@ not a break — the operator holds that by design.
 | 6 | Public transparency-log anchor is forgeable | High | **Fixed** |
 | 7 | Empty record set degenerates the anchor check | Medium | **Fixed** |
 | 8 | `signature` sub-object excluded from the signed digest | Low | **Fixed** |
+| 9 | Repeated JSON keys in the manifest | High | **Fixed** (found 2026-10) |
+| 10 | Bytes before or after the archive | Medium | **Fixed** (found 2026-10) |
+| 11 | Browser verifier ignored a chain stamped broken at export | Medium | **Fixed** (found 2026-10) |
+| 12 | Deeply nested records crash the verifier | Low | **Fixed** (found 2026-10) |
 
 ---
 
@@ -153,6 +157,47 @@ adds `authorship unevidenced`.
 
 ---
 
+## Found later (2026-10)
+
+A stress and tamper test of bundles written by the TypeScript package (27
+variants) found four more. Each now has a test built from a genuine bundle,
+in `sdk/tests/test_evidence_verify_malformed.py` and, for the browser
+verifier, the site's `tests/test_verify_malformed.py`.
+
+### 9. Repeated JSON keys in the manifest (High)
+
+The manifest's signature covers the manifest *as parsed*, and a repeated key is
+legal JSON with no defined meaning: Python and the browser keep the last value,
+other readers the first. Putting a forged `counts` or `bundle_id` first and the
+genuine one last left the signature valid while a first-value reader showed
+the forgery: finding 1 again, one level down. Both verifiers now refuse a key
+repeated anywhere in any JSON member (check 2 for the manifest and other
+members, check 3 for records and the chain listing).
+
+### 10. Bytes before or after the archive (Medium)
+
+`zipfile` re-bases offsets when data precedes an archive and ignores data
+after it, so a bundle with a document prepended (a polyglot another program
+opens as something else) or a payload appended verified unchanged. A bundle
+must now be exactly one archive: its first member at offset 0 and its end
+record, with any comment it declares, ending the file.
+
+### 11. Browser verifier ignored a chain stamped broken at export (Medium)
+
+The exporter checks the chain and signs the result into
+`verification/chain.json`; `air-evidence verify` fails a bundle that says
+`intact: false`, but the browser verifier never read that file, so a bundle
+exported with records missing showed as authentic there. It now fails it, and
+checks that the chain listing and the records agree in number.
+
+### 12. Deeply nested records crash the verifier (Low)
+
+The TypeScript writer accepts deeper nesting than Python's default recursion
+limit, and the verifier stopped with a `RecursionError` traceback instead of a
+result. It now fails at check 3: "a record is nested too deeply to verify".
+
+---
+
 ## Mitigated, with a residual limit
 
 ### 4. No trust root: any key verifies (High)
@@ -224,10 +269,14 @@ beyond that comparison.
 
 Two things would close it further, and neither is a verifier change:
 
-- **Anchor by default everywhere.** The MCP export already anchors on every
-  run. The CLI does not anchor at all, and does not produce the v1 format that
-  has an anchor slot — so a CLI user cannot get an externally witnessed bundle
-  today, whatever they pass to the verifier. That is a producer gap.
+- **Anchor by default everywhere.** ~~The CLI does not anchor at all, and does
+  not produce the v1 format that has an anchor slot.~~ **Closed.**
+  `air-blackbox export --format air-evidence` produces a signed v1 bundle and
+  anchors by default; `--no-anchor` opts out and says what was given up. Key
+  persistence, anchoring and assembly are shared with the MCP server so the two
+  cannot drift. An unreachable authority is recorded as a gap in the signed
+  manifest rather than failing the export, because refusing to export offline
+  would only teach people to pass `--no-anchor`.
 - **Sigstore keyless signing** (OIDC identity via Fulcio) for bundles issued
   through the hosted connector, so attribution stops depending on out-of-band
   key exchange. Self-hosted exports keep the local-key path and the caveat.

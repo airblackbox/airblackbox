@@ -5,8 +5,8 @@ and forensic investigation of AI system behavior.
 """
 
 import logging
-from typing import Dict, List, Any, Optional
-from datetime import datetime
+from typing import Dict, List, Any
+from air_blackbox._time import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ def replay_operation(operation_record: Dict[str, Any]) -> Dict[str, Any]:
         
         result = {
             "original_operation": operation_record,
-            "replay_timestamp": datetime.utcnow().isoformat(),
+            "replay_timestamp": utcnow().isoformat(),
             "status": "replayed"
         }
         
@@ -84,7 +84,7 @@ def generate_audit_summary(records: List[Dict[str, Any]]) -> Dict[str, Any]:
             "total_records": total_records,
             "successful_operations": successful,
             "failed_operations": failed,
-            "generated_at": datetime.utcnow().isoformat()
+            "generated_at": utcnow().isoformat()
         }
         
         logger.info(

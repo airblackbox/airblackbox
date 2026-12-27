@@ -9,12 +9,12 @@ import (
 // Config holds all guardrail thresholds and alert settings.
 // If nil, guardrails are disabled and the gateway operates normally.
 type Config struct {
-	Budgets         BudgetConfig     `yaml:"budgets"`
-	LoopDetection   LoopConfig       `yaml:"loop_detection"`
-	ToolProtection  ToolConfig       `yaml:"tool_protection"`
-	RetryProtection RetryConfig      `yaml:"retry_protection"`
-	Alerts          AlertConfig      `yaml:"alerts"`
-	Actions         ActionsConfig    `yaml:"actions"`
+	Budgets         BudgetConfig       `yaml:"budgets"`
+	LoopDetection   LoopConfig         `yaml:"loop_detection"`
+	ToolProtection  ToolConfig         `yaml:"tool_protection"`
+	RetryProtection RetryConfig        `yaml:"retry_protection"`
+	Alerts          AlertConfig        `yaml:"alerts"`
+	Actions         ActionsConfig      `yaml:"actions"`
 	Prevention      PreventionConfig   `yaml:"prevention"`
 	Optimization    OptimizationConfig `yaml:"optimization"`
 	Trust           TrustConfig        `yaml:"trust"`
@@ -88,7 +88,7 @@ type ApprovalConfig struct {
 	Enabled        bool     `yaml:"enabled"`
 	WebhookURL     string   `yaml:"webhook_url"`
 	TimeoutSeconds int      `yaml:"timeout_seconds"`
-	Rules          []string `yaml:"rules"`         // which rules require approval
+	Rules          []string `yaml:"rules"`          // which rules require approval
 	FallbackAllow  bool     `yaml:"fallback_allow"` // true = allow on timeout
 }
 

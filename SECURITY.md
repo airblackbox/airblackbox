@@ -26,7 +26,7 @@ The gateway records AI system interactions. Here is exactly what is stored and w
 ## What AIR Blackbox Gateway Does NOT Do
 
 - **No phone-home.** The gateway makes zero network calls except to your configured upstream LLM provider and your own infrastructure (MinIO, OTel Collector).
-- **No telemetry.** We do not collect usage data, crash reports, or analytics.
+- **No telemetry from the gateway.** The Python CLI is separate: it sends anonymous usage counts unless `AIR_BLACKBOX_TELEMETRY=off` is set ([details](DATA_GOVERNANCE.md)).
 - **No cloud dependency.** Everything runs on your infrastructure. There is no SaaS component.
 - **No content in traces.** OTel spans contain vault references, not raw prompts or completions. Your observability stack never sees sensitive content.
 - **No credential storage.** API keys are passed through to the upstream provider and are not written to AIR records or vault storage.

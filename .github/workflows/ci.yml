@@ -30,13 +30,28 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-  python-test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install ruff==0.17.8
+      - run: ruff check .
+
+  python-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the package claims, and the newest.
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
         # Install the package itself so runtime deps come from pyproject and
         # can't drift from what the code imports; extras cover the optional
@@ -72,6 +87,63 @@ jobs:
       - name: Test SDK (post-quantum)
         run: PYTHONPATH=sdk python -m pytest tests/ sdk/tests/ -q
 
+  # The TypeScript package. Its differential tests check that the Python SDK
+  # verifies what it writes and vice versa, so the SDK is installed and
+  # AIR_REQUIRE_PYTHON turns a missing Python into a failure, not a skip.
+  js:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the Python SDK (for differential tests)
+        working-directory: .
+        run: pip install -e .
+      - run: npm ci
+      - name: Test
+        env:
+          AIR_PYTHON: python
+          AIR_REQUIRE_PYTHON: "1"
+          PYTHONPATH: ${{ github.workspace }}/sdk
+          # Enough records that an export holding them all would run out of
+          # the scale test's 160 MB heap.
+          AIR_SCALE_TEST: "20000"
+        run: npm test
+
+  # The oldest framework majors the peer ranges claim, run through the hooks.
+  js-compat:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: ai@5.0.277
+            run: node scripts/compat-vercel-ai.mjs
+          - pkg: ai@6.0.308
+            run: node scripts/compat-vercel-ai.mjs
+          - pkg: "@langchain/core@0.3.80"
+            run: node --test dist/test/langchain.test.js
+          - pkg: "@openai/agents@0.17.2"
+            run: node --test dist/test/openai-agents.test.js
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+      - run: npm install --no-save "${{ matrix.pkg }}"
+      - run: ${{ matrix.run }}
+
   fuzz:
     runs-on: ubuntu-latest
     # 4 targets x 30s of fuzzing is ~4 minutes with setup. A cap turns a
@@ -90,6 +162,78 @@ jobs:
             go test ./pkg/proxy/ -run='^$' -fuzz="^${target}\$" -fuzztime=30s
             echo "::endgroup::"
           done
+
+  # Deployment files break silently: nothing else reads them.
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose files
+        run: |
+          for f in docker-compose.yaml docker-compose.ollama.yaml docker-compose.enterprise.yaml; do
+            docker compose -f "$f" config --quiet
+          done
+          cd deploy
+          docker compose -f ../docker-compose.yaml -f docker-compose.full.yaml config --format json |
+            jq -r '.services[].volumes[]? | select(.type == "bind") | .source' |
+            while read -r source; do
+              case "$source" in */runs) continue ;; esac   # created on start
+              test -f "$source" || { echo "::error::$source is mounted but does not exist"; exit 1; }
+            done
+      - name: Helm chart
+        run: |
+          helm lint deploy/helm/air-gateway
+          helm template air deploy/helm/air-gateway --set trustSigningKey.value=x --set gatewayKey.value=y > /tmp/chart.yaml
+          helm template air deploy/helm/air-gateway --set trustSigningKey.existingSecret=s --set autoscaling.enabled=true > /dev/null
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import yaml
+          docs = [d for d in yaml.safe_load_all(open("/tmp/chart.yaml")) if d]
+          pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+          env = {e["name"] for e in pod["containers"][0]["env"]}
+          assert {"TRUST_SIGNING_KEY", "GATEWAY_KEY", "GUARDRAILS_CONFIG"} <= env, env
+          names = {(d["kind"], d["metadata"]["name"]) for d in docs}
+          assert ("Secret", "air-air-gateway-signing") in names, names
+          config = next(d for d in docs if d["kind"] == "ConfigMap")["data"]["guardrails.yaml"]
+          open("/tmp/guardrails.yaml", "w").write(config)
+          PY
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: The gateway starts with the chart's guardrails and serves the audit export
+        run: |
+          go build -o /tmp/gateway ./cmd/gateway
+          GUARDRAILS_CONFIG=/tmp/guardrails.yaml RUNS_DIR=/tmp/runs /tmp/gateway & sleep 3
+          curl -fsS localhost:8080/v1/audit/export | jq -e . > /dev/null
+          kill $!
+
+  # The Compose stack, started for real.
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest httpx
+      - name: Start the stack
+        run: |
+          docker compose up --build -d --quiet-pull
+          for _ in $(seq 1 30); do
+            curl -sf localhost:8080/health && exit 0
+            sleep 2
+          done
+          exit 1
+      - run: make test
+      - name: The vault is connected and the redaction salt is this machine's own
+        run: |
+          docker compose logs gateway | grep "Vault connected"
+          docker compose exec -T collector sh -c 'test "$(wc -c < /data/vault/.genaisafe-salt)" -eq 64'
+          docker compose ps --status running --services | grep -x collector
+      - name: Logs
+        if: failure()
+        run: docker compose logs
 
   docker:
     runs-on: ubuntu-latest

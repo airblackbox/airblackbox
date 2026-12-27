@@ -12,12 +12,12 @@ chain exactly as air_blackbox.trust.chain.AuditChain writes it.
 """
 
 import hashlib
-import hmac
 import json
 import logging
 import os
 import uuid
 import zipfile
+from air_blackbox._time import utcnow
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -31,6 +31,10 @@ V1_REQUIRED_FILES = (
     "verification/receipts.json",
     "verification/public_key.pem",
 )
+
+#: Optional member: signed key handovers (air-blackbox keys rotate), present
+#: when records signed by a retired key ride in a bundle signed by its successor.
+ROTATIONS_MEMBER = "verification/key-rotations.jsonl"
 
 #: A bundle must carry at least one regulator mapping. The member NAME is not
 #: pinned: bundles generated before Colorado repealed SB 24-205 contain
@@ -59,7 +63,7 @@ def generate_evidence_zip(
     Returns:
         Absolute path to the generated ZIP.
     """
-    now = datetime.utcnow()
+    now = utcnow()
     ts = now.strftime("%Y%m%dT%H%M%S")
     zip_path = os.path.join(output_dir, f"air-evidence-{ts}.zip")
 
@@ -142,6 +146,34 @@ def _reviewer(record: Dict[str, Any]) -> str:
     return (record.get("screening") or {}).get("human_reviewer") or ""
 
 
+def _review_reason(record: Dict[str, Any]) -> str:
+    return (record.get("screening") or {}).get("review_reason") or ""
+
+
+def is_awaiting_approval(record: Dict[str, Any]) -> bool:
+    """True if policy held this decision for a person and none is named on it.
+
+    A rejection an agent proposed and the covenant stopped is oversight
+    working, not a gap. It is still counted on its own, because the record
+    alone cannot show whether someone later approved it.
+    """
+    return (record.get("covenant_decision") == "require_approval"
+            and not _reviewer(record))
+
+
+def adverse_review_counts(adverse: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Split the adverse decisions by what the review trail shows. Added in
+    1.19.0, so bundles exported before then do not declare these."""
+    unreviewed = [r for r in adverse if not _reviewer(r)]
+    awaiting = sum(1 for r in unreviewed if is_awaiting_approval(r))
+    return {
+        "adverse_decisions_final_without_reviewer": len(unreviewed) - awaiting,
+        "adverse_decisions_awaiting_approval": awaiting,
+        "reviewed_adverse_decisions_without_reason": sum(
+            1 for r in adverse if _reviewer(r) and not _review_reason(r)),
+    }
+
+
 def categorize_record(record: Dict[str, Any]) -> str:
     """Map a chained record to its evidence category (see mapping/*.json)."""
     if record.get("status") == "blocked":
@@ -216,6 +248,7 @@ def generate_evidence_bundle_v1(
     attachments_dir: Optional[str] = None,
     anchor_manifest: Optional[Dict[str, Any]] = None,
     output_dir: str = ".",
+    key_rotations: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Generate a v1 .air-evidence bundle and return (path, manifest).
 
@@ -234,6 +267,11 @@ def generate_evidence_bundle_v1(
                          attachments/.
         anchor_manifest: external timestamp anchor manifest, if anchoring ran.
         output_dir: where to write the bundle.
+        key_rotations: the runs directory's signed key handovers
+                       (air_blackbox.keys.read_rotations). Records signed
+                       before a rotation carry the retired key; the handovers
+                       let a verifier accept them. Shipped only when they end
+                       at the key signing this bundle.
     """
     now = datetime.now(timezone.utc)
     created_at = now.isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -261,8 +299,12 @@ def generate_evidence_bundle_v1(
         "blocked_actions": cats.count("blocked_action"),
         "human_approvals": cats.count("human_approval"),
         "adverse_decisions": len(adverse),
-        # The number an auditor should read first.
+        # Total of the "final" and "awaiting" counts below. Its meaning is
+        # fixed: verifiers already installed recompute it.
         "adverse_decisions_missing_reviewer": adverse_missing,
+        # adverse_decisions_final_without_reviewer is the number an auditor
+        # should read first.
+        **adverse_review_counts(adverse),
         # Context, not a gap: engine outputs are legitimately reviewer-less.
         "engine_outputs_without_reviewer": engine_no_reviewer,
         # Retained unchanged: this field predates the split and appears in
@@ -330,6 +372,18 @@ def generate_evidence_bundle_v1(
     for name, blob in attachments.items():
         files[name] = hashlib.sha256(blob).hexdigest()
 
+    # --- verification/key-rotations.jsonl: the trail from each retired key
+    # to this bundle's key. Handovers that end at some other key would not
+    # explain this bundle's receipts, so they stay out.
+    rotations_jsonl = ""
+    if (key_rotations and signer.public_key_hex
+            and (key_rotations[-1].get("statement") or {}).get("to", {}).get(
+                "public_key", "").lower() == signer.public_key_hex.lower()):
+        rotations_jsonl = "".join(json.dumps(r, sort_keys=True) + "\n"
+                                  for r in key_rotations)
+        files[ROTATIONS_MEMBER] = hashlib.sha256(
+            rotations_jsonl.encode()).hexdigest()
+
     system = dict(system or {})
     manifest: Dict[str, Any] = {
         "bundle_version": "1.0",
@@ -354,9 +408,17 @@ def generate_evidence_bundle_v1(
                            "SB 24-205, sets no explicit retention period); "
                            "computed from export time."),
         "frameworks": ["CO-SB26-189"],
-        "review_note": ("adverse_decisions_missing_reviewer is the "
-                        "compliance-relevant count: decisions that ended a "
-                        "candidacy with no named human reviewer. "
+        "review_note": ("adverse_decisions_final_without_reviewer is the "
+                        "count to read first: decisions that ended a candidacy "
+                        "with no named human reviewer. "
+                        "adverse_decisions_awaiting_approval counts proposed "
+                        "rejections that policy held for a person, with no "
+                        "reviewer on that record; confirm each was approved or "
+                        "dropped. adverse_decisions_missing_reviewer is the "
+                        "total of both. "
+                        "reviewed_adverse_decisions_without_reason counts "
+                        "rejections where a reviewer is named but gave no "
+                        "reason. "
                         "engine_outputs_without_reviewer counts scoring and "
                         "ranking, which are inputs to a decision rather than "
                         "the decision, and are legitimately reviewer-less. "
@@ -393,6 +455,8 @@ def generate_evidence_bundle_v1(
         zf.writestr("verification/receipts.json", receipts_doc)
         zf.writestr("verification/public_key.pem", public_key_pem)
         zf.writestr("mapping/sb26-189.json", mapping_doc)
+        if rotations_jsonl:
+            zf.writestr(ROTATIONS_MEMBER, rotations_jsonl)
         for name, blob in attachments.items():
             zf.writestr(name, blob)
 

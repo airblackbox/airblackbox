@@ -272,9 +272,7 @@ def _run_eval(
 
             # Compare pass/fail status per article.
             expected_passes = set(re.findall(r"Article\s+(\d+).*?PASS", expected))
-            expected_fails = set(re.findall(r"Article\s+(\d+).*?FAIL", expected))
             predicted_passes = set(re.findall(r"Article\s+(\d+).*?PASS", predicted))
-            predicted_fails = set(re.findall(r"Article\s+(\d+).*?FAIL", predicted))
 
             # A prediction is correct if pass/fail matches for the primary article.
             article = _extract_article(ex.get("instruction", ""))

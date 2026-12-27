@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "air-blackbox"
-version = "1.15.0"
-description = "AI governance control plane - compliance, inventory, incident response, and audit for AI agents"
+version = "1.19.0"
+description = "The flight recorder for AI: a tamper-evident record of every decision that anyone can check, plus EU AI Act, GDPR and US state law scanning"
 readme = "sdk/README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
@@ -63,16 +63,6 @@ monitor = ["sentry-sdk>=2.0"]  # optional error tracking for hosted deployments;
 # an unrelated project; liboqs-python is still honored as a fallback provider
 # if already installed. See #63.
 pqc = ["pqcrypto>=0.4.0"]
-trust = [
-    "air-blackbox[langchain]",
-    "air-blackbox[crewai]",
-    "air-blackbox[haystack]",
-    "air-blackbox[openai]",
-    "air-blackbox[pydantic-ai]",
-    "air-blackbox[autogen]",
-    "air-blackbox[adk]",
-    "air-blackbox[claude]",
-]
 all = [
     "air-blackbox[langchain]",
     "air-blackbox[crewai]",
@@ -80,7 +70,6 @@ all = [
     "air-blackbox[openai]",
     "air-blackbox[pydantic-ai]",
     "air-blackbox[autogen]",
-    "air-blackbox[adk]",
     "air-blackbox[claude]",
     "air-blackbox[pdf]",
     "air-blackbox[gate]",
@@ -111,3 +100,31 @@ air_blackbox = ["export/mappings/*.json", "gate/examples/*.yaml",
 
 [tool.setuptools.package-dir]
 "" = "sdk"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "sdk/tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["training", "docs", "*.ipynb"]
+
+[tool.ruff.lint]
+# Mistakes, not style: syntax errors, undefined names, unused imports and variables.
+select = ["E9", "F"]
+
+[tool.uv]
+# The lockfile is for development only: CI, the release workflow and the
+# Docker images install with pip and resolve fresh. Two settings keep it on
+# patched versions:
+# - Python 3.10 reached end of life in October 2026, and the patched
+#   releases of pillow and filelock no longer support it. The package itself
+#   still installs on 3.10 (the release workflow tests that with pip).
+# - The patched crewai needs opentelemetry-api >= 1.45.1; every google-adk
+#   2.x caps it at 1.44. They cannot share one environment, so each extra is
+#   locked on its own.
+environments = ["python_full_version >= '3.11'"]
+conflicts = [
+    [{ extra = "crewai" }, { extra = "adk" }],
+    [{ extra = "all" }, { extra = "adk" }],
+]

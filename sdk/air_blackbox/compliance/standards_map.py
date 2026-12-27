@@ -13,7 +13,7 @@ across multiple frameworks from a single set of security and safety checks.
 
 from typing import Dict, List, Optional
 import json
-from datetime import datetime
+from air_blackbox._time import utcnow
 
 
 STANDARDS_CROSSWALK = {
@@ -146,7 +146,7 @@ def generate_crosswalk_report(scan_results: List[Dict]) -> Dict:
         "nist_ai_rmf_summary": {"passed": 0, "warned": 0, "failed": 0, "total": 0},
         "colorado_sb26_189_summary": {"passed": 0, "warned": 0, "failed": 0, "total": 0},
         "by_category": {},
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": utcnow().isoformat() + "Z",
         "total_checks": len(scan_results),
     }
 
@@ -268,7 +268,7 @@ def render_crosswalk_markdown(report: Dict) -> str:
             f"{nist_funcs} | {co_sections} |\n"
         )
 
-    lines.append(f"\n## Category Descriptions\n\n")
+    lines.append("\n## Category Descriptions\n\n")
     for category, entry in sorted(report["by_category"].items()):
         lines.append(f"### {category.replace('_', ' ').title()}\n")
         lines.append(f"{entry['description']}\n\n")

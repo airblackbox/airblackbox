@@ -9,10 +9,9 @@ Usage:
     air-blackbox history --compare              # diff against last scan
     air-blackbox history --export history.json  # export for reporting
 """
-import json
 import os
 import sqlite3
-from datetime import datetime
+from air_blackbox._time import utcnow
 from pathlib import Path
 from typing import Optional
 
@@ -85,7 +84,7 @@ def save_scan(articles: list, scan_path: str, version: str = "",
         The scan ID
     """
     conn = get_db(db_path)
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utcnow().isoformat() + "Z"
 
     # Flatten checks
     checks = []
@@ -243,7 +242,7 @@ def export_history(scan_path: Optional[str] = None, limit: int = 100,
     for s in scans:
         s["findings"] = get_scan_findings(s["id"], db_path)
     return {
-        "exported_at": datetime.utcnow().isoformat() + "Z",
+        "exported_at": utcnow().isoformat() + "Z",
         "scan_count": len(scans),
         "scans": scans,
     }

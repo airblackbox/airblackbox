@@ -25,7 +25,7 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass
-from datetime import datetime
+from air_blackbox._time import utcnow
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ def _write_model_card(
     retrain_result,
 ) -> str:
     """Write a model card documenting the training run."""
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utcnow().isoformat() + "Z"
 
     article_dist = ""
     if merge_report and merge_report.article_distribution:
@@ -199,7 +199,7 @@ def publish_model(
     result.model_card_path = card_path
 
     # 4. CHANGELOG entry.
-    now = datetime.utcnow().strftime("%Y-%m-%d")
+    now = utcnow().strftime("%Y-%m-%d")
     fp_count = merge_report.false_positive_corrections if merge_report else 0
     new_count = merge_report.new_from_feedback if merge_report else 0
     accuracy = retrain_result.eval_accuracy if retrain_result else 0

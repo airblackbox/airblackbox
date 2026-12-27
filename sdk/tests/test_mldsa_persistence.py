@@ -168,7 +168,6 @@ def test_mldsa_bundle_receipt_forgery_is_caught(tmp_path, monkeypatch):
     """Check 4 must reject a receipt signed by a key other than the bundle's
     ML-DSA signing key - the authenticity anchor, not just consistency."""
     import io
-    import zipfile
 
     from air_blackbox.evidence_verify import VerificationFailure, verify_bundle
 

@@ -23,7 +23,7 @@ Your AI agent makes a call. The gateway records it. The compliance engine maps i
 
 One reverse proxy. One Python package. 90% of compliance checks automated.
 
-The EU AI Act high-risk deadline is December 2027 (pushed back from August 2, 2026). Penalties up to €35M or 7% of global turnover.
+The EU AI Act high-risk deadline is December 2027 (pushed back from August 2, 2026). Penalties up to €15M or 3% of global turnover.
 
 Most companies have no idea how to comply. Enterprise tools cost $50K+/year. We're open-source and free.
 
@@ -119,7 +119,7 @@ Apache 2.0. Built on OpenTelemetry. Feedback welcome.
 
 🧵 Shipped: `pip install air-blackbox` — an AI governance control plane in 4 commands.
 
-EU AI Act deadline: Aug 2, 2026. Most companies have no idea how to comply.
+EU AI Act high-risk deadline: Dec 2, 2027. Most companies have no idea how to comply.
 
 Here's what it does: ↓
 

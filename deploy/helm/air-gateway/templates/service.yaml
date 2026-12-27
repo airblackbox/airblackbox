@@ -12,6 +12,3 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
-    - name: dashboard
-      port: {{ .Values.service.dashboardPort }}
-      targetPort: dashboard

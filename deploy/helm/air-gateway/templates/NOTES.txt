@@ -14,3 +14,9 @@ Export compliance evidence (per replica, see deploy/HA.md):
   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/name={{ include "air-gateway.name" . }}
   kubectl -n {{ .Release.Namespace }} port-forward pod/<pod-name> 8080:8080
   curl http://localhost:8080/v1/audit/export > evidence-bundle.json
+{{- if not (or .Values.trustSigningKey.existingSecret .Values.trustSigningKey.value) }}
+
+WARNING: no signing key is set. Each pod signs with a key of its own that is
+lost with the pod, and its records can then no longer be verified. Set
+trustSigningKey.existingSecret.
+{{- end }}

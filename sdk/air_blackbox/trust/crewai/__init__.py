@@ -25,7 +25,7 @@ import time
 import uuid
 import os
 import re
-from datetime import datetime
+from air_blackbox._time import utcnow
 from typing import Any, Dict, List, Optional
 
 try:
@@ -142,7 +142,7 @@ class AirCrewAITrust:
         record = {
             "version": "1.0.0",
             "run_id": uuid.uuid4().hex[:16],
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "agent_step",
             "step_number": self._step_count,
             "status": "success",
@@ -182,7 +182,7 @@ class AirCrewAITrust:
         record = {
             "version": "1.0.0",
             "run_id": uuid.uuid4().hex[:16],
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "agent_step",
             "agent": agent_name,
             "status": "success",
@@ -220,7 +220,7 @@ class AirCrewAITrust:
         record = {
             "version": "1.0.0",
             "run_id": uuid.uuid4().hex[:16],
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "task_complete",
             "task_number": self._task_count,
             "status": "success",
@@ -257,7 +257,7 @@ class AirCrewAITrust:
                 alerts.append({
                     "type": pii_type,
                     "count": len(matches),
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
         return alerts
 
@@ -269,7 +269,7 @@ class AirCrewAITrust:
             if re.search(pattern, text_lower):
                 alerts.append({
                     "pattern": pattern,
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
         return alerts
 
@@ -280,7 +280,7 @@ class AirCrewAITrust:
         try:
             if not hasattr(self, '_chain'):
                 from air_blackbox.trust.chain import AuditChain
-                self._chain = AuditChain(runs_dir=self.runs_dir)
+                self._chain = AuditChain(runs_dir=self.runs_dir, resume=True)
             self._chain.write(record)
         except Exception:
             # Fallback: write without chain hash
@@ -350,7 +350,7 @@ class AirCrewAICrew:
         kickoff_record = {
             "version": "1.0.0",
             "run_id": run_id,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "crew_kickoff",
             "run_number": self._run_count,
             "status": "started",
@@ -382,7 +382,7 @@ class AirCrewAICrew:
             complete_record = {
                 "version": "1.0.0",
                 "run_id": run_id,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utcnow().isoformat() + "Z",
                 "type": "crew_complete",
                 "run_number": self._run_count,
                 "duration_ms": duration_ms,
@@ -404,7 +404,7 @@ class AirCrewAICrew:
             error_record = {
                 "version": "1.0.0",
                 "run_id": run_id,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utcnow().isoformat() + "Z",
                 "type": "crew_error",
                 "run_number": self._run_count,
                 "duration_ms": duration_ms,

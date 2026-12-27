@@ -47,9 +47,8 @@ import logging
 import os
 import re
 import time
-import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from air_blackbox._time import utcnow
 from enum import Enum
 from typing import Optional
 
@@ -135,7 +134,7 @@ class Violation:
 
     def __post_init__(self):
         if not self.timestamp:
-            self.timestamp = datetime.utcnow().isoformat() + "Z"
+            self.timestamp = utcnow().isoformat() + "Z"
 
     def to_dict(self) -> dict:
         return {
@@ -157,7 +156,7 @@ class CheckResult:
 
     def __post_init__(self):
         if not self.checked_at:
-            self.checked_at = datetime.utcnow().isoformat() + "Z"
+            self.checked_at = utcnow().isoformat() + "Z"
 
     @property
     def has_violations(self) -> bool:
@@ -298,6 +297,7 @@ class RuntimeMonitor:
         self._chain = AuditChain(
             runs_dir=self._runs_dir,
             signing_key=signing_key,
+            resume=True,
         )
 
         # Session state for stateful checks

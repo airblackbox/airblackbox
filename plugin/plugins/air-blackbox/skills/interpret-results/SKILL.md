@@ -36,8 +36,8 @@ Rank findings using this matrix:
 
 When explaining findings, reference these key deadlines and penalties:
 
-- **Enforcement date for high-risk systems**: December 2027 (pushed back from August 2, 2026)
-- **Penalties**: Up to 35M EUR or 7% of global annual turnover
+- **Enforcement date for high-risk systems**: December 2, 2027 for Annex III systems, August 2, 2028 for AI built into regulated products (pushed back from August 2, 2026)
+- **Penalties**: Up to 15M EUR or 3% of global annual turnover for high-risk obligations, including Articles 9-15. Up to 35M EUR or 7% applies only to prohibited practices (Article 5)
 - **High-risk categories (Annex III)**: Healthcare, credit scoring, hiring, insurance, education, law enforcement, immigration, critical infrastructure
 
 ## Common Patterns and Fixes

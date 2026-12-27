@@ -25,8 +25,8 @@ import time
 import uuid
 import os
 import re
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Union
+from air_blackbox._time import utcnow
+from typing import Any, Dict, List, Optional
 
 try:
     from autogen import ConversableAgent, AssistantAgent, UserProxyAgent
@@ -192,7 +192,7 @@ class AirAutoGenTrust:
             record = {
                 "version": "1.0.0",
                 "run_id": uuid.uuid4().hex[:16],
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utcnow().isoformat() + "Z",
                 "type": "tool_call",
                 "agent": agent_name,
                 "tool_name": func_name,
@@ -228,7 +228,7 @@ class AirAutoGenTrust:
         record = {
             "version": "1.0.0",
             "run_id": uuid.uuid4().hex[:16],
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": utcnow().isoformat() + "Z",
             "type": "agent_message",
             "agent": agent_name,
             "sender": sender,
@@ -265,7 +265,7 @@ class AirAutoGenTrust:
                 alerts.append({
                     "type": pii_type,
                     "count": len(matches),
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
         return alerts
 
@@ -276,7 +276,7 @@ class AirAutoGenTrust:
             if re.search(pattern, text_lower):
                 alerts.append({
                     "pattern": pattern,
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                 })
         return alerts
 
@@ -287,7 +287,7 @@ class AirAutoGenTrust:
         try:
             if not hasattr(self, '_chain'):
                 from air_blackbox.trust.chain import AuditChain
-                self._chain = AuditChain(runs_dir=self.runs_dir)
+                self._chain = AuditChain(runs_dir=self.runs_dir, resume=True)
             self._chain.write(record)
         except Exception:
             try:

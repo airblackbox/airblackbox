@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -72,6 +74,58 @@ func NewWriter(dir string) (*Writer, error) {
 	return &Writer{dir: dir}, nil
 }
 
+// Chained reports whether records are linked with an HMAC chain hash.
+func (w *Writer) Chained() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.key != nil
+}
+
+// Recent returns up to limit records, newest first by file modification
+// time, as the JSON stored on disk, and the number of records in the
+// directory. Only *.air.json files are read: the signing key and the chain
+// journal live in the same directory and are never returned. A file that is
+// unreadable or not valid JSON is counted but skipped.
+func (w *Writer) Recent(limit int) (total int, records []json.RawMessage, err error) {
+	entries, err := os.ReadDir(w.dir)
+	if err != nil {
+		return 0, nil, fmt.Errorf("recorder: list dir: %w", err)
+	}
+	type entry struct {
+		name string
+		mod  time.Time
+	}
+	var files []entry
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".air.json") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, entry{e.Name(), info.ModTime()})
+	}
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].mod.Equal(files[j].mod) {
+			return files[i].name > files[j].name
+		}
+		return files[i].mod.After(files[j].mod)
+	})
+	records = []json.RawMessage{} // no capacity from limit: it comes from the request
+	for _, f := range files {
+		if len(records) >= limit {
+			break
+		}
+		data, err := os.ReadFile(filepath.Join(w.dir, f.name))
+		if err != nil || !json.Valid(data) {
+			continue
+		}
+		records = append(records, json.RawMessage(data))
+	}
+	return len(files), records, nil
+}
+
 // Write persists an AIR record as <run_id>.air.json.
 func (w *Writer) Write(r Record) error {
 	r.Version = "1.0.0"
@@ -92,8 +146,37 @@ func (w *Writer) Write(r Record) error {
 	}
 
 	path := filepath.Join(w.dir, r.RunID+".air.json")
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := writeFileAtomic(path, data, 0644); err != nil {
 		return fmt.Errorf("recorder: write %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeFileAtomic writes data under a temporary name in the same directory
+// and renames it into place, so a reader (replay, an export, a verifier)
+// never sees a record half-written, and a crash never leaves a torn one.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Chmod(name, perm); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return err
 	}
 	return nil
 }

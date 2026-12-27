@@ -28,7 +28,6 @@ payload to verify the signature.
 """
 
 import base64
-import hashlib
 import json
 import time
 import urllib.error
@@ -250,7 +249,7 @@ def verify_bundle_anchor(runs_head_at: Dict[int, str],
     except Exception as e:
         return False, f"embedded anchor payload unparseable: {e}"
     if payload.get("format") != PAYLOAD_FORMAT:
-        return False, f"embedded payload is not an AIR chain anchor"
+        return False, "embedded payload is not an AIR chain anchor"
     if not _ed25519_payload_ok(anchor.get("payload_b64", ""),
                                anchor.get("signature_hex", ""),
                                anchor.get("public_key_hex", "")):
@@ -301,12 +300,12 @@ def verify_anchor_in_log(anchor: Dict[str, Any],
     except (ValueError, KeyError) as e:
         return False, f"logged entry {uuid[:16]}... is not an AIR anchor: {e}"
 
-    for field in ("chain_head", "chain_seq_max", "anchored_at"):
-        if str(logged.get(field)) != str(embedded.get(field)):
+    for name in ("chain_head", "chain_seq_max", "anchored_at"):
+        if str(logged.get(name)) != str(embedded.get(name)):
             return False, (
                 f"the bundle's embedded anchor disagrees with the logged "
-                f"entry on {field}: bundle says {embedded.get(field)!r}, the "
-                f"public log says {logged.get(field)!r}")
+                f"entry on {name}: bundle says {embedded.get(name)!r}, the "
+                f"public log says {logged.get(name)!r}")
 
     # -1 is the "publisher never learned the index" sentinel (RekorAnchor
     # defaults to it when the publish response carries no logIndex), so it is

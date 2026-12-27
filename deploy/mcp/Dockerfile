@@ -5,7 +5,9 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY sdk/ sdk/
-RUN pip install --no-cache-dir ".[mcp,gate,monitor]"
+# pqc: new tenants sign with ML-DSA-65, and `air-blackbox keys rotate` can
+# move existing Ed25519 tenants to it.
+RUN pip install --no-cache-dir ".[mcp,gate,monitor,pqc]"
 
 # Records persist here; mount a volume in production.
 ENV AIR_RUNS_DIR=/data/runs \

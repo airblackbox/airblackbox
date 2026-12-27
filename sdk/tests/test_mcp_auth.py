@@ -423,6 +423,22 @@ def test_human_approval_flow_is_recordable(tmp_path, monkeypatch):
     assert "CHAIN INTACT: all 2 records verified" in srv.verify_chain()
 
 
+def test_export_tells_held_rejections_from_unreviewed_ones(tmp_path, monkeypatch):
+    import air_blackbox.mcp_server as srv
+    monkeypatch.setattr(srv, "_covenant", _load_recruiting_covenant(srv))
+    monkeypatch.setattr(srv, "RUNS_DIR", str(tmp_path))
+    srv._chains.clear()
+
+    srv.log_screening_decision("cand_1", "reject", "held")
+    srv.log_screening_decision("cand_2", "reject", "done", human_reviewer="dana")
+    srv.log_screening_decision("cand_3", "reject", "done", human_reviewer="dana",
+                               review_reason="no licence")
+    out = srv.export_evidence()
+    assert "ENDED a candidacy" not in out
+    assert "1 proposed rejection(s) were held for human approval" in out
+    assert "1 reviewed rejection(s) carry no review_reason" in out
+
+
 def test_actions_carry_verifiable_asymmetric_receipts(tmp_path, monkeypatch):
     import air_blackbox.mcp_server as srv
     from air_blackbox.gate.receipt import HAS_MLDSA65

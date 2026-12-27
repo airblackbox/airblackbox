@@ -15,10 +15,11 @@ spec:
     metadata:
       labels:
         {{- include "air-gateway.selectorLabels" . | nindent 8 }}
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/guardrails: {{ toYaml .Values.guardrails | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
     spec:
       affinity:
         podAntiAffinity:
@@ -36,8 +37,6 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-            - name: dashboard
-              containerPort: 8081
           env:
             - name: LISTEN_ADDR
               value: ":8080"
@@ -45,6 +44,15 @@ spec:
               value: {{ .Values.providerURL | quote }}
             - name: RUNS_DIR
               value: {{ .Values.runs.dir | quote }}
+            - name: GUARDRAILS_CONFIG
+              value: /etc/gateway/guardrails.yaml
+            {{- if or .Values.trustSigningKey.existingSecret .Values.trustSigningKey.value }}
+            - name: TRUST_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.trustSigningKey.existingSecret | default (printf "%s-signing" (include "air-gateway.fullname" .)) }}
+                  key: TRUST_SIGNING_KEY
+            {{- end }}
             {{- if .Values.vault.enabled }}
             - name: VAULT_ENDPOINT
               value: {{ .Values.vault.endpoint | quote }}
@@ -91,9 +99,15 @@ spec:
           volumeMounts:
             - name: runs
               mountPath: {{ .Values.runs.dir }}
+            - name: guardrails
+              mountPath: /etc/gateway
+              readOnly: true
       volumes:
         - name: runs
           emptyDir: {}
+        - name: guardrails
+          configMap:
+            name: {{ include "air-gateway.fullname" . }}-guardrails
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

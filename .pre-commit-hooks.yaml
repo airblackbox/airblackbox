@@ -1,34 +1,36 @@
+# Each hook compares the whole project before and after the commit, because most
+# findings are about what a project has (logging, oversight, documentation), not
+# about one file. Problems that were already there do not block.
 - id: air-blackbox-comply
   name: AIR Blackbox EU AI Act Compliance
-  description: Scan Python files for EU AI Act compliance issues
+  description: Block a commit that makes a compliance check fail
   entry: air-blackbox-comply-strict
   language: python
-  types: [python]
-  additional_dependencies: ['air-blackbox']
+  types_or: [python, ts, tsx, javascript, jsx, java, kotlin]
+  pass_filenames: false
 
 - id: air-blackbox-comply-strict
   name: AIR Blackbox Strict Compliance
-  description: Scan Python files for EU AI Act compliance (fails on warnings)
-  entry: air-blackbox-comply-strict
-  args: ['--strict']
+  description: Block a commit that makes a compliance check fail or warn
+  entry: air-blackbox-comply-strict --strict
   language: python
-  types: [python]
-  additional_dependencies: ['air-blackbox']
+  types_or: [python, ts, tsx, javascript, jsx, java, kotlin]
+  pass_filenames: false
 
+# The scan always includes GDPR and bias checks. These two ids stay so that
+# existing configurations keep working.
 - id: air-blackbox-comply-gdpr
   name: AIR Blackbox EU AI Act + GDPR Compliance
-  description: Scan Python files for EU AI Act and GDPR compliance
+  description: Same as air-blackbox-comply
   entry: air-blackbox-comply-strict
-  args: ['--gdpr']
   language: python
-  types: [python]
-  additional_dependencies: ['air-blackbox']
+  types_or: [python, ts, tsx, javascript, jsx, java, kotlin]
+  pass_filenames: false
 
 - id: air-blackbox-comply-full
   name: AIR Blackbox Full Compliance (EU AI Act + GDPR + Bias)
-  description: Full compliance scan including bias and fairness checks
-  entry: air-blackbox-comply-strict
-  args: ['--gdpr', '--bias', '--strict']
+  description: Same as air-blackbox-comply-strict
+  entry: air-blackbox-comply-strict --strict
   language: python
-  types: [python]
-  additional_dependencies: ['air-blackbox']
+  types_or: [python, ts, tsx, javascript, jsx, java, kotlin]
+  pass_filenames: false

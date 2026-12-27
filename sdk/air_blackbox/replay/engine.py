@@ -14,8 +14,9 @@ import hmac
 import os
 import glob
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from typing import Optional
+
+from air_blackbox.trust.chain import resolve_signing_key
 
 
 @dataclass
@@ -47,6 +48,16 @@ class ChainVerification:
     # | "default". "colocated-keyfile" is not a trust anchor against a
     # runs-dir writer - see verify_chain() and pair with verify_anchor.
     key_source: Optional[str] = None
+    # Records that verify as the first of a chain. More than one means several
+    # chains share the directory, as when writers did not resume.
+    chain_starts: int = 0
+
+
+def _links(raw: dict, prev_hash: bytes, key: bytes) -> bool:
+    """Whether a record's chain_hash follows from prev_hash under key."""
+    clean = {k: v for k, v in raw.items() if k != "chain_hash"}
+    expected = hmac.new(key, prev_hash + json.dumps(clean, sort_keys=True).encode(), hashlib.sha256)
+    return raw.get("chain_hash") == expected.hexdigest()
 
 
 def verify_records(records: list, key: bytes) -> ChainVerification:
@@ -58,7 +69,7 @@ def verify_records(records: list, key: bytes) -> ChainVerification:
     (chain_seq, timestamp); records without a chain_hash are outside the
     chain and never advance the digest.
     """
-    prev_hash = b"genesis"
+    genesis = prev_hash = b"genesis"
     verified = 0
     with_hash = 0
 
@@ -83,6 +94,7 @@ def verify_records(records: list, key: bytes) -> ChainVerification:
                 verified_records=verified, first_break_at=i,
                 first_break_run_id=raw.get("run_id"),
                 records_with_hash=with_hash,
+                chain_starts=sum(_links(r, genesis, key) for r in records),
             )
         verified += 1
         prev_hash = expected.digest()
@@ -100,6 +112,9 @@ class ReplayEngine:
         self.runs_dir = runs_dir
         self.records: list[AuditRecord] = []
         self._raw_records: list[dict] = []
+        # Record files that could not be read. A damaged newest record breaks
+        # no later link, so without this it would go unnoticed.
+        self.unreadable: list[str] = []
 
     def load(self) -> int:
         """Load all .air.json records from runs directory."""
@@ -109,13 +124,18 @@ class ReplayEngine:
         if not air_files:
             air_files = glob.glob(os.path.join(self.runs_dir, "*.air.json"))
         self._raw_records = []
+        self.unreadable = []
         for fpath in air_files:
             try:
                 with open(fpath, "r") as f:
                     rec = json.load(f)
-                    self._raw_records.append(rec)
-            except (json.JSONDecodeError, IOError):
-                continue
+            except (ValueError, OSError):
+                rec = None
+            if isinstance(rec, dict):
+                self._raw_records.append(rec)
+            else:
+                self.unreadable.append(os.path.relpath(fpath, self.runs_dir))
+        self.unreadable.sort()
         # Chained records (chain_seq set, e.g. from the Go gateway) verify in
         # append order; everything else falls back to timestamp order.
         self._raw_records.sort(
@@ -181,8 +201,7 @@ class ReplayEngine:
                       else "env" if os.environ.get("TRUST_SIGNING_KEY")
                       else "colocated-keyfile" if self._runs_dir_key()
                       else "default")
-        key = (signing_key or os.environ.get("TRUST_SIGNING_KEY")
-               or self._runs_dir_key() or "air-blackbox-default").encode()
+        key = resolve_signing_key(self.runs_dir, signing_key).encode()
         result = verify_records(self._raw_records, key)
         result.key_source = key_source
         return result

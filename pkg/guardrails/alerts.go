@@ -78,6 +78,8 @@ func ruleDisplayName(rule string) string {
 	switch rule {
 	case "token_budget":
 		return "Token Budget Exceeded"
+	case "cost_budget":
+		return "Cost Budget Exceeded"
 	case "prompt_loop":
 		return "Prompt Loop Detection"
 	case "tool_retry_storm":
