@@ -44,6 +44,9 @@ services:
       context: ./model
       dockerfile: Dockerfile.ollama
     pull_policy: build
+    environment:
+      # Ollama otherwise contacts ollama.com for cloud models and suggestions.
+      - OLLAMA_NO_CLOUD=1
     deploy:
       resources:
         reservations:

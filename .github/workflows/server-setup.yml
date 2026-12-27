@@ -41,6 +41,10 @@ jobs:
       - name: Set up the server
         run: |
           echo "127.0.0.1 $AIR_DOMAIN" | sudo tee -a /etc/hosts
+          # This machine is shared with GitHub's own services. A new server is not.
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+          for port in 80 443; do sudo fuser -k "$port/tcp" || true; done
+          sleep 2
           time sudo env AIR_DOMAIN="$AIR_DOMAIN" AIR_GGUF_URL="$AIR_GGUF_URL" AIR_GGUF_SHA256="$AIR_GGUF_SHA256" bash deploy-enterprise.sh
           sudo grep ^GATEWAY_KEY= .env | cut -d= -f2 > "$RUNNER_TEMP/key"
           sudo grep ^JAEGER_PASSWORD= .env | cut -d= -f2 > "$RUNNER_TEMP/jaeger"

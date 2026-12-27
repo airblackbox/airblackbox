@@ -106,6 +106,13 @@ fi
 AIR_DOMAIN="$(env_get AIR_DOMAIN)"
 if [ -n "$AIR_DOMAIN" ]; then
     echo "→ Remote access on https://${AIR_DOMAIN}"
+    # On an update these ports are ours already.
+    if [ -z "$("${COMPOSE[@]}" --profile remote ps -q proxy 2> /dev/null)" ]; then
+        for port in 80 443; do
+            ! (exec 3<> "/dev/tcp/127.0.0.1/${port}") 2> /dev/null \
+                || die "Port ${port} is already in use here. Stop what uses it (see: ss -ltnp), then run this again."
+        done
+    fi
     getent hosts "$AIR_DOMAIN" > /dev/null \
         || echo "  ⚠  ${AIR_DOMAIN} does not resolve yet. The certificate is issued once it points here."
     env_keep COMPOSE_PROFILES "remote" || true
