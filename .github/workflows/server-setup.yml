@@ -1,0 +1,95 @@
+name: Server setup
+
+# Runs deploy-enterprise.sh on a clean machine and then uses the server the way
+# a customer's team would: over HTTPS, with the released package and only the
+# address and key. Uses the published model.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deploy-enterprise.sh
+      - docker-compose.enterprise.yaml
+      - deploy/Caddyfile
+      - model/**
+      - guardrails.enterprise.yaml
+      - .github/workflows/server-setup.yml
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  customer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AIR_DOMAIN: air.localhost   # Caddy signs .localhost names itself
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up the server
+        run: |
+          echo "127.0.0.1 $AIR_DOMAIN" | sudo tee -a /etc/hosts
+          time sudo -E bash deploy-enterprise.sh
+          sudo grep ^GATEWAY_KEY= .env | cut -d= -f2 > "$RUNNER_TEMP/key"
+          sudo grep ^JAEGER_PASSWORD= .env | cut -d= -f2 > "$RUNNER_TEMP/jaeger"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/key")"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/jaeger")"
+          free -m; df -h /
+      - name: Trust the test certificate
+        run: |
+          for _ in $(seq 1 20); do
+            sudo docker compose -f docker-compose.enterprise.yaml exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/root.crt" && break
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/root.crt"
+          echo "CURL_CA_BUNDLE=$RUNNER_TEMP/root.crt" >> "$GITHUB_ENV"
+      - name: Only people with the key and password get in
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code https://$AIR_DOMAIN/health)" = 200
+          test "$(code https://$AIR_DOMAIN/v1/audit)" = 401
+          test "$(code -H "X-Gateway-Key: $(cat $RUNNER_TEMP/key)" https://$AIR_DOMAIN/v1/audit)" = 200
+          test "$(code https://$AIR_DOMAIN/jaeger/)" = 401
+          test "$(code -u "air:$(cat $RUNNER_TEMP/jaeger)" https://$AIR_DOMAIN/jaeger/)" = 200
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: A teammate scans a project with the model on the server
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q air-blackbox
+          mkdir "$RUNNER_TEMP/project" && cp examples/hiring*/*.py "$RUNNER_TEMP/project/" 2>/dev/null || true
+          printf 'import openai\nclient = openai.OpenAI()\n\ndef screen(cv):\n    r = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": cv}])\n    return r.choices[0].message.content\n' > "$RUNNER_TEMP/project/screen.py"
+          cat "$(python -m certifi 2>/dev/null || echo /etc/ssl/certs/ca-certificates.crt)" "$RUNNER_TEMP/root.crt" > "$RUNNER_TEMP/ca.pem"
+          cd "$RUNNER_TEMP/project"
+          export SSL_CERT_FILE="$RUNNER_TEMP/ca.pem" AIR_GATEWAY_URL=https://$AIR_DOMAIN AIR_MODEL_SERVER=https://$AIR_DOMAIN AIR_GATEWAY_KEY="$(cat $RUNNER_TEMP/key)"
+          time "$RUNNER_TEMP/v/bin/air-blackbox" comply --scan . -v | tee "$RUNNER_TEMP/scan.txt"
+      - name: The model answered, and the call is on the record
+        run: |
+          H="X-Gateway-Key: $(cat $RUNNER_TEMP/key)"
+          curl -fsS -m 300 -H "$H" -H 'Content-Type: application/json' https://$AIR_DOMAIN/v1/chat/completions \
+            -d '{"model":"air-compliance","max_tokens":120,"messages":[{"role":"user","content":"Analyze: def f(x): return llm(x)"}]}' | tee /tmp/answer.json
+          jq -e '.choices[0].message.content | length > 20' /tmp/answer.json
+          sleep 5
+          curl -fsS -H "$H" https://$AIR_DOMAIN/v1/audit | tee /tmp/audit.json
+          jq -e '.chain_length >= 1' /tmp/audit.json
+      - name: It comes back by itself after a restart
+        run: |
+          KEY="$(cat $RUNNER_TEMP/key)"
+          before=$(curl -fsS -H "X-Gateway-Key: $KEY" https://$AIR_DOMAIN/v1/audit | jq .chain_length)
+          sudo systemctl restart docker
+          for _ in $(seq 1 45); do curl -sf https://$AIR_DOMAIN/health > /dev/null && break; sleep 4; done
+          curl -fsS https://$AIR_DOMAIN/health
+          after=$(curl -fsS -H "X-Gateway-Key: $KEY" https://$AIR_DOMAIN/v1/audit | jq .chain_length)
+          echo "records before=$before after=$after"; test "$after" -ge "$before"
+      - name: Running the setup again updates without changing the keys
+        run: |
+          sudo sha256sum .env > /tmp/env.before
+          sudo -E bash deploy-enterprise.sh > /dev/null
+          sudo sha256sum -c /tmp/env.before
+          curl -fsS https://$AIR_DOMAIN/health
+      - name: Logs
+        if: failure()
+        run: sudo docker compose -f docker-compose.enterprise.yaml logs --tail 80

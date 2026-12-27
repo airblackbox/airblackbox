@@ -35,6 +35,7 @@ services:
   # Fine-tuned air-compliance model baked into image.
   # No internet required. No model download at runtime.
   ollama:
+    restart: unless-stopped
     # localhost/ keeps this tag local: with pull_policy build, Compose builds
     # it and never pulls it. The "airblackbox" namespace on Docker Hub
     # belongs to someone else, so an unprefixed name could pull their image.
@@ -57,6 +58,7 @@ services:
   # ── AIR Blackbox Gateway ────────────────────────────────────
   # Proxies LLM calls, records .air.json audit files, enforces guardrails.
   gateway:
+    restart: unless-stopped
     build: .
     ports:
       - "127.0.0.1:8080:8080"
@@ -92,6 +94,7 @@ services:
   # ── OTel Collector ──────────────────────────────────────────
   # Single local pipeline. No crowd export. Traces stay on this machine.
   collector:
+    restart: unless-stopped
     image: otel/opentelemetry-collector-contrib:0.104.0
     command: ["--config=/etc/otel/collector.yaml"]
     ports:
@@ -103,6 +106,7 @@ services:
   # ── Jaeger ──────────────────────────────────────────────────
   # Trace dashboard. View every LLM call, latency, token usage.
   jaeger:
+    restart: unless-stopped
     image: jaegertracing/all-in-one:1.57
     ports:
       - "127.0.0.1:16686:16686"
@@ -116,6 +120,7 @@ services:
   # minio/minio from Docker Hub; Silo is a maintained MinIO fork with the
   # same command, variables and API. VAULT_IMAGE swaps in another image.
   minio:
+    restart: unless-stopped
     image: ${VAULT_IMAGE:-pgsty/silo:RELEASE.2026-11-12T00-00-00Z}
     command: server /data --console-address ":9001"
     ports:
@@ -130,6 +135,7 @@ services:
   # ── Remote access (profile "remote") ────────────────────────
   # HTTPS for your team, with a Let's Encrypt certificate for AIR_DOMAIN.
   proxy:
+    restart: unless-stopped
     image: caddy:2.11-alpine
     profiles: ["remote"]
     ports:
