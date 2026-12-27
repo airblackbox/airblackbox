@@ -1,41 +1,19 @@
 # The compliance model
 
-The deep scan in `air-blackbox comply` runs a fine-tuned model through
-Ollama. It is published on ollama.com as `airblackbox/air-compliance`.
+The optional deep scan in `air-blackbox comply` can use a fine-tuned model. The
+model is not published: it is installed on AIR servers. The rule-based checks,
+which are the main result, need no model.
 
-## Install or update it
+On a server, the model is baked into a local Docker image
+(`docker-compose.enterprise.yaml`, `deploy-enterprise.sh`), and teammates use it
+by setting `AIR_MODEL_SERVER`.
+
+To use a model of your own on your machine, name one that Ollama can pull:
 
 ```bash
+export AIR_COMPLIANCE_MODEL=<model name>
 air-blackbox setup
 ```
-
-This pulls `airblackbox/air-compliance` and points the local
-`air-compliance` name, which the scanner uses, at it. Run it again after a new
-version is published to update. To pin a version, or to pull from a mirror:
-
-```bash
-export AIR_COMPLIANCE_MODEL=airblackbox/air-compliance:v3
-air-blackbox setup
-```
-
-On a dedicated AIR server the model is baked into a local Docker image
-instead (`docker-compose.enterprise.yaml`, `deploy-enterprise.sh`), and
-teammates run the deep scan on it with `AIR_MODEL_SERVER`.
-
-## Publish a new version
-
-With the GGUF at `model/air-compliance-v3.gguf`, Ollama installed, and this
-machine's Ollama key (`~/.ollama/id_ed25519.pub`) added to the ollama.com
-account that owns the `airblackbox` namespace:
-
-```bash
-bash model/publish.sh v3
-```
-
-It pushes `airblackbox/air-compliance:v3` and `:latest` from `Modelfile`,
-and prints the GGUF's SHA-256 for `AIR_GGUF_SHA256` in
-`deploy-enterprise.sh`. `Modelfile` names the GGUF by a relative path, so the
-same file builds the server image and the published model.
 
 ## What the scanner expects back
 

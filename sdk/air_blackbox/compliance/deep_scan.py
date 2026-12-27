@@ -1,8 +1,8 @@
 """
 Deep scan - uses local fine-tuned LLM (Ollama) to analyze code beyond regex.
 
-The air-compliance model (published on ollama.com as airblackbox/air-compliance;
-model/ builds the current version) catches compliance issues that patterns miss:
+The air-compliance model (not published; model/ builds it from its GGUF)
+catches compliance issues that patterns miss:
 - Understanding *intent* behind code, not just keywords
 - Context-aware analysis (e.g., is this logging for compliance or debugging?)
 - Cross-file relationship detection
@@ -27,15 +27,14 @@ import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
-# Where `air-blackbox setup` and the deep scan pull the model from. Publishing
-# a new version to this name updates every install that runs setup again;
-# AIR_COMPLIANCE_MODEL pins a tag (airblackbox/air-compliance:v3) or a mirror.
-DEFAULT_REGISTRY_MODEL = "airblackbox/air-compliance"
-
 
 def registry_model() -> str:
-    """The registry name to pull the compliance model from."""
-    return os.environ.get("AIR_COMPLIANCE_MODEL") or DEFAULT_REGISTRY_MODEL
+    """The name to pull the compliance model from, or "" when none is set.
+
+    The model is not published, so nothing is downloaded unless
+    AIR_COMPLIANCE_MODEL names a model you have access to.
+    """
+    return os.environ.get("AIR_COMPLIANCE_MODEL", "").strip()
 
 # Generation settings from model/Modelfile, sent explicitly to a model
 # server: Ollama's OpenAI-compatible API does not apply the Modelfile's.
@@ -193,7 +192,7 @@ def deep_scan(code: str, model: str = "air-compliance",
                 "available": False,
                 "findings": [],
                 "model": model,
-                "error": f"Model '{model}' not found. Install it: air-blackbox setup",
+                "error": f"Model '{model}' is not installed. The rule-based checks do not need it.",
             }
 
     # Guard: skip if no actual code provided
@@ -409,14 +408,16 @@ def _auto_pull_model(model: str) -> bool:
     """Try to auto-pull the model from Ollama registry.
 
     When a user runs the scanner for the first time, they may not have
-    the model yet. This pulls it automatically from ollama.com (registry_model())
-    so they don't have to do it manually.
+    the model yet. air-compliance is pulled only when AIR_COMPLIANCE_MODEL names
+    a source (registry_model()); any other model is pulled by its own name.
 
     Returns True if model is now available, False otherwise.
     """
     import sys
 
     registry_name = registry_model() if model in REGISTRY_MODELS else model
+    if not registry_name:
+        return False
     print(f"\n  Model '{model}' not found locally.", file=sys.stderr)
     print(f"  Pulling from Ollama registry: {registry_name} ...", file=sys.stderr)
     print("  (a one-time download)\n", file=sys.stderr)

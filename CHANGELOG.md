@@ -12,7 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `status`, `logs`, `clean` and `test` in the repository root. CI now starts the
   stack and tests it. Compose settings come from `.env`.
 
+### Changed
+- The compliance model is no longer downloaded from ollama.com. `air-blackbox
+  setup` installs a model only when `AIR_COMPLIANCE_MODEL` names one. The
+  rule-based checks never needed it.
+
 ### Fixed
+- A server set up with `deploy-enterprise.sh` stayed down after a reboot. Its
+  services now start again by themselves.
 - **The collector hashed redacted personal data with a public salt.** The salt
   was `air-demo-salt`, written in this repository, so anyone with the traces
   could test guesses against the hashes. Each install now makes its own secret

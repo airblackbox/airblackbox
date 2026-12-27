@@ -16,10 +16,9 @@ set -euo pipefail
 ##   cd airblackbox
 ##   bash deploy-enterprise.sh
 ##
-## The fine-tuned model is not in the repository. The script downloads the
-## published one from ollama.com and checks it against its digest. To use
-## another copy, put it at model/air-compliance-v3.gguf first, or set:
-##   AIR_COMPLIANCE_MODEL  another ollama.com name (default below)
+## The fine-tuned model is not in the repository and not published. Either copy
+## it to model/air-compliance-v3.gguf first, or let the script download it from
+## your private storage (a link that expires is enough):
 ##   AIR_GGUF_URL       where to download the GGUF from
 ##   AIR_GGUF_SHA256    its SHA-256 (required with AIR_GGUF_URL)
 ##   AIR_GGUF_TOKEN     optional bearer token for a private URL
@@ -37,7 +36,6 @@ set -euo pipefail
 REPO_URL="https://github.com/airblackbox/airblackbox.git"
 INSTALL_DIR="/opt/air-blackbox"
 MODEL_FILE="model/air-compliance-v3.gguf"
-REGISTRY_MODEL="${AIR_COMPLIANCE_MODEL:-airblackbox/air-compliance:latest}"
 COMPOSE=(docker compose -f docker-compose.enterprise.yaml)
 
 die() { echo "✗ $*" >&2; exit 1; }
@@ -136,19 +134,6 @@ if [ ! -f "$MODEL_FILE" ] && [ -n "${AIR_GGUF_URL:-}" ]; then
     echo "${AIR_GGUF_SHA256}  ${MODEL_FILE}.part" | sha256sum -c --quiet - \
         || { rm -f "${MODEL_FILE}.part"; die "The downloaded model does not match AIR_GGUF_SHA256."; }
     mv "${MODEL_FILE}.part" "$MODEL_FILE"
-fi
-if [ ! -f "$MODEL_FILE" ]; then
-    echo "→ Downloading ${REGISTRY_MODEL} from ollama.com (about 1.3 GB)..."
-    command -v jq > /dev/null || { apt-get update -qq && apt-get install -y -qq jq > /dev/null; }
-    REPO="${REGISTRY_MODEL%%:*}"
-    TAG="${REGISTRY_MODEL#"$REPO"}"; TAG="${TAG#:}"
-    DIGEST="$(curl -fsSL --retry 3 "https://registry.ollama.ai/v2/${REPO}/manifests/${TAG:-latest}" \
-        | jq -r '.layers[] | select(.mediaType == "application/vnd.ollama.image.model") | .digest')" || DIGEST=""
-    if [ -n "$DIGEST" ] && curl -fL --retry 3 -sS -o "${MODEL_FILE}.part" "https://registry.ollama.ai/v2/${REPO}/blobs/${DIGEST}"; then
-        echo "${DIGEST#sha256:}  ${MODEL_FILE}.part" | sha256sum -c --quiet - \
-            || { rm -f "${MODEL_FILE}.part"; die "The downloaded model is damaged. Run this again."; }
-        mv "${MODEL_FILE}.part" "$MODEL_FILE"
-    fi
 fi
 if [ ! -f "$MODEL_FILE" ]; then
     echo ""

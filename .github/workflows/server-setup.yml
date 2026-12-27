@@ -2,7 +2,8 @@ name: Server setup
 
 # Runs deploy-enterprise.sh on a clean machine and then uses the server the way
 # a customer's team would: over HTTPS, with the released package and only the
-# address and key. Uses the published model.
+# address and key. The fine-tuned model is private, so a small public model
+# stands in for it: this tests the server, not the quality of the findings.
 
 on:
   workflow_dispatch:
@@ -28,6 +29,15 @@ jobs:
       AIR_DOMAIN: air.localhost   # Caddy signs .localhost names itself
     steps:
       - uses: actions/checkout@v4
+      - name: Serve a stand-in model from a private link
+        run: |
+          mkdir "$RUNNER_TEMP/store"
+          curl -fL --retry 3 -sS -o "$RUNNER_TEMP/store/model.gguf" \
+            https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf
+          ls -lh "$RUNNER_TEMP/store"
+          echo "AIR_GGUF_SHA256=$(sha256sum "$RUNNER_TEMP/store/model.gguf" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "AIR_GGUF_URL=http://127.0.0.1:9999/model.gguf" >> "$GITHUB_ENV"
+          nohup python3 -m http.server 9999 --bind 127.0.0.1 --directory "$RUNNER_TEMP/store" > /dev/null 2>&1 &
       - name: Set up the server
         run: |
           echo "127.0.0.1 $AIR_DOMAIN" | sudo tee -a /etc/hosts

@@ -8,7 +8,7 @@ The optional model behind the deep scan in `air-blackbox comply`. The scanner wo
 |---|---|
 | Purpose | Reads a sample of Python code and gives a status per article for EU AI Act Articles 9, 10, 11, 12, 14 and 15 |
 | Runs on | Ollama, on your machine or your own AIR server |
-| Published as | `airblackbox/air-compliance` on ollama.com |
+| Published | No. It is installed on AIR servers and is not offered for download |
 | Method | LoRA fine-tuning with Unsloth ([script](../training/finetune.py)) |
 | Base model | Not recorded for the published v3. The training script defaults to Llama 3.1 8B Instruct (4-bit); `air-blackbox retrain` defaults to Llama 3.2 1B |
 | Training data | [`training/training_data_combined_v3.jsonl`](../training/), 4,602 examples, largely made by the generation and augmentation scripts beside it |

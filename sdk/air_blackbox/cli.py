@@ -74,15 +74,25 @@ def main(ctx):
 
 @main.command()
 def setup():
-    """One-command setup: install the AI compliance model and verify everything works.
+    """Install a compliance model for the optional deep scan.
 
-    This pulls the air-compliance model from Ollama registry and verifies
-    the scanner is ready to use. Run this once after installing air-blackbox.
-
-    Requirements: Ollama must be installed first (https://ollama.com)
+    The scanner needs no setup: its rule-based checks work without a model.
+    Set AIR_COMPLIANCE_MODEL to a model you have access to, and this pulls it
+    with Ollama (https://ollama.com). To use the model on an AIR server
+    instead, set AIR_MODEL_SERVER.
     """
     import subprocess
     import shutil
+
+    from air_blackbox.compliance.deep_scan import registry_model
+    source = registry_model()
+    if not source:
+        console.print("Nothing to install: the scanner is ready.")
+        console.print("  [cyan]air-blackbox comply --scan .[/cyan]")
+        console.print("\nThe optional deep scan uses a model that is not published. With an AIR server,")
+        console.print("set AIR_MODEL_SERVER to its address. To use another Ollama model, set")
+        console.print("AIR_COMPLIANCE_MODEL to its name and run this again.")
+        return
 
     console.print(Panel.fit(
         "[bold cyan]AIR Blackbox Setup[/bold cyan]\n"
@@ -109,8 +119,6 @@ def setup():
 
     # Step 2: Pull model. Running setup again pulls the newest published
     # version and points the local air-compliance alias at it.
-    from air_blackbox.compliance.deep_scan import registry_model
-    source = registry_model()
     console.print(f"\n[bold]Step 2/3:[/bold] Pulling {source} from the Ollama registry...")
     console.print("  A one-time download; running setup again updates it.\n")
 
