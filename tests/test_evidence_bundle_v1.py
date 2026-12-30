@@ -144,6 +144,9 @@ def test_manifest_shape_and_counts(bundle):
     assert manifest["outcome_monitoring"] == "deployer-supplied"
     assert manifest["system"]["deployer"] == "Test LLC"
     assert manifest["retention_until"] > manifest["created_at"][:10]
+    # Colorado does set a period, and the 4-year date has to cover it.
+    assert "at least 3 years" in manifest["retention_note"]
+    assert int(manifest["retention_until"][:4]) - int(manifest["created_at"][:4]) == 4
     assert "attachments/impact-assessment.md" in manifest["files"]
     sig = manifest["signature"]
     assert sig["alg"] == "ed25519"

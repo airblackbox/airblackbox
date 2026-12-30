@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule-based checks never needed it.
 
 ### Fixed
+- **Evidence bundles said Colorado's SB 26-189 sets no record-keeping period.**
+  It requires at least 3 years (C.R.S. 6-1-1702). The 4-year `retention_until`
+  date already covered that and has not changed. The mapping and the scanner
+  also said the 30-day explanation of an adverse decision runs from a request.
+  It runs from the decision. Bundles exported earlier keep the old note.
 - A server set up with `deploy-enterprise.sh` stayed down after a reboot. Its
   services now start again by themselves.
 - **The collector hashed redacted personal data with a public salt.** The salt
