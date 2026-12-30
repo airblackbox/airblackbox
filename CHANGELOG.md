@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A Pydantic AI trust layer: `pip install "air-blackbox[pydantic-ai]"`. Records
+  sync, async and streaming runs, tool calls and failures, without replacing
+  your OpenTelemetry provider. By @Sourav1331 (#54).
 - The one-command stack from the `air-platform` repository: `make up`, `down`,
   `status`, `logs`, `clean` and `test` in the repository root. CI now starts the
   stack and tests it. Compose settings come from `.env`.

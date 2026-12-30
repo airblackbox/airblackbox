@@ -85,13 +85,13 @@ from air_blackbox.trust.langchain import AirLangChainHandler
 chain.invoke(inputs, config={"callbacks": [AirLangChainHandler(runs_dir="./runs")]})
 ```
 
-There are hooks for LangChain, CrewAI, OpenAI, Claude Agent SDK, AutoGen, Google ADK and Haystack. Agents that share a folder on one machine share one history, across restarts and parallel processes. A hook sees what its framework reports: side effects a tool causes elsewhere are not recorded.
+There are hooks for LangChain, CrewAI, OpenAI, Pydantic AI, Claude Agent SDK, AutoGen, Google ADK and Haystack. Agents that share a folder on one machine share one history, across restarts and parallel processes. A hook sees what its framework reports: side effects a tool causes elsewhere are not recorded.
 
 ### Languages
 
 | Language | Scan | Record | Hooks | Gate |
 | --- | --- | --- | --- | --- |
-| Python | yes | yes | seven frameworks | yes |
+| Python | yes | yes | eight frameworks | yes |
 | Jupyter notebooks | yes | through Python | as Python | yes |
 | TypeScript, JavaScript | yes | [`js/` package](js/README.md) | Vercel AI SDK, OpenAI Agents SDK, LangChain.js, MCP | yes |
 | Java, Kotlin | yes | through the gateway | | |
