@@ -38,6 +38,7 @@ test("record -> export produces a v1 bundle with consistent manifest", async () 
   assert.equal(manifest["signature"]["alg"], "ed25519");
   assert.equal(manifest["anchor"]["anchored"], false);
   assert.match(manifest["retention_until"], /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(manifest["retention_note"], /at least 3 years/);
   const lines = m["records/actions.jsonl"]!.trim().split("\n");
   assert.equal(lines.length, 2);
   for (const line of lines) {

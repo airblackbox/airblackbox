@@ -221,10 +221,9 @@ def _pem_public_key(public_key_hex: str) -> str:
 def _retention_until(created: datetime, years: int = 4) -> str:
     """Retention floor: created + 4 years (Feb 29 clamps to 28).
 
-    Was 3 years under SB 24-205; that statute was repealed before taking
-    effect and SB 26-189 carries no explicit retention scheme, so the floor
-    now follows California's FEHA automated-decision-system rules (4-year
-    record retention), the strictest surviving requirement for hiring AI.
+    The floor follows California's FEHA automated-decision-system rules
+    (4 years). Colorado's SB 26-189 asks for at least 3 (C.R.S. 6-1-1702),
+    so 4 years from export covers both.
     """
     try:
         return created.replace(year=created.year + years).date().isoformat()
@@ -403,10 +402,10 @@ def generate_evidence_bundle_v1(
         "counts": counts,
         "retention_until": _retention_until(now),
         "retention_note": ("4-year floor per California FEHA "
-                           "automated-decision-system record-keeping rules "
-                           "(SB 26-189, which replaced the repealed "
-                           "SB 24-205, sets no explicit retention period); "
-                           "computed from export time."),
+                           "automated-decision-system record-keeping rules. "
+                           "This also covers Colorado SB 26-189, which "
+                           "requires records for at least 3 years "
+                           "(C.R.S. 6-1-1702). Computed from export time."),
         "frameworks": ["CO-SB26-189"],
         "review_note": ("adverse_decisions_final_without_reviewer is the "
                         "count to read first: decisions that ended a candidacy "

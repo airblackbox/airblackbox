@@ -96,8 +96,8 @@ def check_colorado_disclosure(file_contents: dict, scan_path: str) -> USFinding:
 def check_colorado_adverse_explanation(file_contents: dict, scan_path: str) -> USFinding:
     """Colorado SB 26-189: adverse-outcome explanation.
 
-    On request, deployers must explain an adverse consequential decision
-    within 30 days - which in practice requires decision records with a
+    Deployers must explain an adverse consequential decision within 30 days
+    of making it, without waiting to be asked. In practice that takes records with a
     rationale captured at decision time, not reconstructed later.
     """
     explain_patterns = [
@@ -128,8 +128,8 @@ def check_colorado_adverse_explanation(file_contents: dict, scan_path: str) -> U
         law="Colorado SB 26-189", section="Adverse-outcome explanation (30 days)",
         name="CO: Adverse-decision explanation",
         status="fail",
-        evidence="No decision-rationale records found. Colorado SB 26-189 gives consumers a right to an explanation of an adverse AI-supported decision within 30 days - impossible to honor without a rationale recorded at decision time.",
-        fix_hint="Record each consequential decision with its rationale in a tamper-evident log (e.g. AuditChain) so a 30-day explanation request can be answered from contemporaneous records",
+        evidence="No decision-rationale records found. Colorado SB 26-189 requires explaining an adverse AI-supported decision to the consumer within 30 days of making it - impossible to honor without a rationale recorded at decision time.",
+        fix_hint="Record each consequential decision with its rationale in a tamper-evident log (e.g. AuditChain) so the explanation due within 30 days can be written from contemporaneous records",
         deadline="2027-01-01",
     )
 

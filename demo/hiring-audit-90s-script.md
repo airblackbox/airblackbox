@@ -30,8 +30,9 @@ the storyboard. Total read time at a calm pace is ~90 seconds.
 ## The voiceover (timed to the output)
 
 **0:00 — the setup (title card).**
-> "This is an AI agent screening candidates for a backend role. NYC and
-> Colorado now require you to keep tamper-evident records of hiring AI. So we
+> "This is an AI agent screening candidates for a backend role. California
+> makes employers keep records of automated hiring decisions for four years.
+> Colorado asks for three. Neither says how you'd prove nobody edited them. We
 > do — here's what that actually buys you."
 
 **0:12 — Act 1, the record.**

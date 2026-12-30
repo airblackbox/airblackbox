@@ -199,7 +199,7 @@ function signedManifest(args: {
     },
     counts: args.counts,
     retention_until: retentionUntil(args.now),
-    retention_note: "4-year floor per California FEHA automated-decision-system record-keeping rules (SB 26-189, which replaced the repealed SB 24-205, sets no explicit retention period); computed from export time.",
+    retention_note: "4-year floor per California FEHA automated-decision-system record-keeping rules. This also covers Colorado SB 26-189, which requires records for at least 3 years (C.R.S. 6-1-1702). Computed from export time.",
     frameworks: ["CO-SB26-189"],
     review_note: "adverse_decisions_final_without_reviewer is the count to read first: decisions that ended a candidacy with no named human reviewer. adverse_decisions_awaiting_approval counts proposed rejections that policy held for a person, with no reviewer on that record; confirm each was approved or dropped. adverse_decisions_missing_reviewer is the total of both. reviewed_adverse_decisions_without_reason counts rejections where a reviewer is named but gave no reason. engine_outputs_without_reviewer counts scoring and ranking, which are inputs to a decision rather than the decision, and are legitimately reviewer-less. screening_decisions_missing_reviewer is the coarse total of both, kept for compatibility with bundles exported before the split.",
     outcome_monitoring: "deployer-supplied",

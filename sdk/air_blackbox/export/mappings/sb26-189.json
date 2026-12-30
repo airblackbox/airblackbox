@@ -2,11 +2,11 @@
   "framework": "CO-SB26-189",
   "framework_name": "Colorado SB 26-189 (AI consumer protections; replaced the repealed SB 24-205)",
   "effective": "2027-01-01",
-  "scope_note": "This mapping explains which statutory deployer duty each record category evidences. SB 26-189 replaced SB 24-205 before it ever took effect: the duty-of-care, impact-assessment, and risk-management-program duties are gone, and what remains is notice, explanation, correction, and human review. It supports audit readiness; it is not a legal compliance determination.",
+  "scope_note": "This mapping explains which statutory deployer duty each record category evidences. SB 26-189 replaced SB 24-205 before it ever took effect: the duty-of-care, impact-assessment, and risk-management-program duties are gone, and what remains is notice, explanation, correction, human review, and keeping records of compliance for at least 3 years (C.R.S. 6-1-1702). It supports audit readiness; it is not a legal compliance determination.",
   "mappings": [
     {
       "record_category": "screening_decision",
-      "duty": "Adverse-outcome explanation (within 30 days of a request)",
+      "duty": "Adverse-outcome explanation (within 30 days of the decision)",
       "how": "Each consequential decision carries the decision, its rationale, the reviewer identity where present, a timestamp, and a tamper-evident signature - the contemporaneous raw material an explanation must be assembled from, captured before anyone knew it would be requested."
     },
     {
